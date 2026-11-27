@@ -1,0 +1,431 @@
+<!-- MOBILE OVERLAY -->
+<div class="sidebar-overlay" onclick="toggleFinanceSidebar()"></div>
+
+<!-- FINANCE SIDEBAR -->
+<aside class="finance-sidebar" id="financeSidebar">
+
+    <!-- BRAND -->
+    <div class="brand-area">
+        <a href="/finance" class="brand-link">
+            <img src="/images/logo.png" alt="Zeitnah Logo" class="brand-logo">
+            <div class="brand-text">
+                <h5>ZEITNAH</h5>
+                <small>Finance Portal</small>
+            </div>
+        </a>
+    </div>
+
+    <!-- FINANCE PROFILE CHIP -->
+    <div class="finance-profile-chip">
+        <div class="finance-chip-avatar">
+            {{#if sessionFinance.Name}}{{sessionFinance.Name.[0]}}{{else}}F{{/if}}
+        </div>
+        <div class="finance-chip-info">
+            <strong>{{#if sessionFinance.Name}}{{sessionFinance.Name}}{{else}}Finance Officer{{/if}}</strong>
+            <small>{{#if sessionFinance.role}}{{sessionFinance.role}}{{else}}finance_admin{{/if}}</small>
+        </div>
+    </div>
+
+    <!-- NAV -->
+    <nav class="sidebar-nav">
+        <a href="/finance" class="{{#ifEquals currentPage 'dashboard'}}active{{/ifEquals}}">
+            <i class="fa-solid fa-gauge-high"></i>
+            <span>Dashboard</span>
+        </a>
+
+        {{#if (or canManageCoursePricing canViewFinanceReports isSuperuser)}}
+        <a href="/finance/courses" class="{{#ifEquals currentPage 'courses'}}active{{/ifEquals}}">
+            <i class="fa-solid fa-tags"></i>
+            <span>Course Pricing</span>
+        </a>
+        {{/if}}
+
+        {{#if (or canRecordPayments canManageCoursePricing canEnforceFeeAccess canViewFinanceReports isSuperuser)}}
+        <a href="/finance/students" class="{{#ifEquals currentPage 'students'}}active{{/ifEquals}}">
+            <i class="fa-solid fa-file-invoice-dollar"></i>
+            <span>Student Fees</span>
+        </a>
+        {{/if}}
+
+        {{#if (or canViewFinanceReports isSuperuser)}}
+        <a href="/finance/reports" class="{{#ifEquals currentPage 'reports'}}active{{/ifEquals}}">
+            <i class="fa-solid fa-chart-line"></i>
+            <span>Finance Reports</span>
+        </a>
+        {{/if}}
+    </nav>
+
+    <!-- FOOTER -->
+    <div class="sidebar-footer">
+        <form action="/finance/logout" method="POST" style="margin:0;">
+            <input type="hidden" name="_csrf" value="{{csrfToken}}">
+            <button type="submit" class="logout-btn">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Logout</span>
+            </button>
+        </form>
+    </div>
+
+</aside>
+
+<!-- FINANCE TOPBAR -->
+<header class="admin-topbar">
+    <div class="topbar-left">
+        <button type="button" class="menu-btn" onclick="toggleFinanceSidebar()" aria-label="Toggle navigation">
+            <i class="fa-solid fa-bars"></i>
+        </button>
+        <div class="d-none d-md-flex align-items-center gap-2 text-muted" style="font-size:13px;font-weight:600;">
+            <i class="fa-solid fa-coins" style="color:var(--finance-accent);"></i>
+            <span>Finance &amp; Revenue Operations</span>
+        </div>
+    </div>
+
+    <div class="topbar-right">
+        <label class="theme-toggle-wrap">
+            <span>🌙</span>
+            <input type="checkbox" id="themeSwitch" onchange="toggleTheme()">
+            <div class="theme-toggle-slider"></div>
+            <span>☀️</span>
+        </label>
+
+        <div class="profile-box">
+            <div class="finance-chip-avatar topbar-avatar">
+                {{#if sessionFinance.Name}}{{sessionFinance.Name.[0]}}{{else}}F{{/if}}
+            </div>
+            <div>
+                <strong>{{#if sessionFinance.Name}}{{sessionFinance.Name}}{{else}}Finance{{/if}}</strong>
+                <small>{{#if sessionFinance.Email}}{{sessionFinance.Email}}{{else}}Finance Portal{{/if}}</small>
+            </div>
+        </div>
+    </div>
+</header>
+
+<style>
+    :root {
+        --sidebar-width: 280px;
+        --finance-accent: #f59e0b;
+        --finance-accent-2: #10b981;
+    }
+
+    .finance-sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: var(--sidebar-width);
+        height: 100vh;
+        z-index: 1100;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        background: var(--surface);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-right: 1px solid var(--border);
+        box-shadow: var(--shadow);
+    }
+
+    .brand-area {
+        padding: 24px 22px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .brand-link {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        color: var(--text);
+    }
+
+    .brand-logo {
+        width: 50px;
+        height: 50px;
+        object-fit: contain;
+        border-radius: 12px;
+        background: var(--surface-2);
+        padding: 5px;
+        border: 1px solid var(--border);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, .04);
+    }
+
+    .brand-text h5 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 850;
+        letter-spacing: 0.8px;
+        color: var(--text);
+    }
+
+    .brand-text small {
+        color: var(--finance-accent);
+        font-weight: 600;
+        font-size: 11px;
+        letter-spacing: 0.5px;
+    }
+
+    .finance-profile-chip {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 22px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(245, 158, 11, 0.05);
+    }
+
+    .finance-chip-avatar {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--finance-accent), #d97706);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 16px;
+        flex-shrink: 0;
+    }
+
+    .topbar-avatar {
+        width: 38px;
+        height: 38px;
+    }
+
+    .finance-chip-info strong {
+        display: block;
+        font-size: 13px;
+        color: var(--text);
+        font-weight: 700;
+    }
+
+    .finance-chip-info small {
+        color: var(--finance-accent);
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .sidebar-nav {
+        padding: 20px 0;
+        flex: 1;
+        overflow-y: auto;
+    }
+
+    .sidebar-nav a {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 18px;
+        margin: 5px 14px;
+        border-radius: 12px;
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 14px;
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        border: 1px solid transparent;
+    }
+
+    .sidebar-nav a i {
+        width: 22px;
+        text-align: center;
+        font-size: 16px;
+    }
+
+    .sidebar-nav a:hover {
+        background: rgba(245, 158, 11, 0.08);
+        color: var(--finance-accent);
+        border-color: rgba(245, 158, 11, 0.25);
+    }
+
+    .finance-sidebar .sidebar-nav a.active {
+        background: linear-gradient(135deg, var(--finance-accent), #d97706);
+        color: #fff !important;
+        border-color: transparent;
+        box-shadow: 0 8px 20px rgba(245, 158, 11, 0.25);
+    }
+
+    .sidebar-footer {
+        padding: 20px;
+        border-top: 1px solid var(--border);
+    }
+
+    .logout-btn {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        padding: 12px;
+        border-radius: 12px;
+        background: var(--surface-2);
+        color: var(--text);
+        font-weight: 700;
+        font-size: 14px;
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .logout-btn:hover {
+        background: var(--red);
+        color: #fff !important;
+        border-color: transparent;
+    }
+
+    .admin-topbar {
+        position: fixed;
+        left: 280px;
+        right: 0;
+        top: 0;
+        height: 80px;
+        padding: 0 28px;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: rgba(255, 255, 255, 0.01);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-left,
+    .topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .menu-btn {
+        width: 44px;
+        height: 44px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+        color: var(--text);
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .theme-toggle-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        margin: 0;
+    }
+
+    .theme-toggle-wrap input {
+        display: none;
+    }
+
+    .theme-toggle-slider {
+        width: 52px;
+        height: 28px;
+        border-radius: 999px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        position: relative;
+    }
+
+    .theme-toggle-slider::after {
+        content: "";
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        position: absolute;
+        left: 3px;
+        top: 3px;
+        background: linear-gradient(135deg, var(--finance-accent), #d97706);
+        transition: .25s;
+    }
+
+    #themeSwitch:checked+.theme-toggle-slider::after {
+        left: 27px;
+    }
+
+    .profile-box {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 14px;
+        border-radius: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+    }
+
+    .profile-box strong {
+        display: block;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--text);
+    }
+
+    .profile-box small {
+        color: var(--finance-accent);
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    main {
+        margin-left: 280px;
+        padding-top: 100px;
+        padding-left: 28px;
+        padding-right: 28px;
+        padding-bottom: 30px;
+    }
+
+    .sidebar-overlay {
+        display: none;
+    }
+
+    @media(max-width:991px) {
+        .finance-sidebar {
+            left: -300px;
+        }
+
+        .finance-sidebar.show {
+            left: 0;
+        }
+
+        .sidebar-overlay.show {
+            display: block;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, .4);
+            z-index: 1090;
+            backdrop-filter: blur(4px);
+        }
+
+        .admin-topbar {
+            left: 0;
+            padding: 0 16px;
+        }
+
+        main {
+            margin-left: 0;
+            padding-left: 16px;
+            padding-right: 16px;
+        }
+
+        .profile-box div {
+            display: none;
+        }
+    }
+</style>
+
+<script>
+    function toggleFinanceSidebar() {
+        var sidebar = document.getElementById('financeSidebar');
+        var overlay = document.querySelector('.sidebar-overlay');
+        if (sidebar) sidebar.classList.toggle('show');
+        if (overlay) overlay.classList.toggle('show');
+    }
+
+    window.addEventListener('DOMContentLoaded', function () {
+        var theme = localStorage.getItem('zeitnah-theme') || 'dark';
+        var switcher = document.getElementById('themeSwitch');
+        if (switcher) switcher.checked = theme === 'light';
+    });
+</script>

@@ -47,6 +47,12 @@
             <span class="su-badge">SU</span>
         </a>
         {{/if}}
+        {{#if (or canManageFinanceTeam isSuperuser)}}
+        <a href="/finance-team" class="{{#ifEquals currentPage 'finance-team'}}active{{/ifEquals}}">
+            <i class="fa-solid fa-coins"></i>
+            <span>Finance Team</span>
+        </a>
+        {{/if}}
         {{#if (or canManageTaxonomy isSuperuser)}}
         <a href="/admin/network/taxonomy" class="{{#ifEquals currentPage 'network-taxonomy'}}active{{/ifEquals}}">
             <i class="fa-solid fa-sitemap"></i>

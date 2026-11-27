@@ -22,6 +22,16 @@ const ensureIndexes = async (db) => {
 
   const indexDefinitions = [
     [collection.ADMIN_COLLECTION, { Email: 1 }, { unique: true, sparse: true }],
+    [collection.FINANCE_TEAM_COLLECTION, { email: 1 }, { unique: true, sparse: true }],
+    [collection.FINANCE_TEAM_COLLECTION, { status: 1 }],
+    [collection.FINANCE_TEAM_COLLECTION, { createdAt: -1 }],
+    [collection.STUDENT_FEES_COLLECTION, { studentId: 1, courseId: 1 }, { unique: true }],
+    [collection.STUDENT_FEES_COLLECTION, { courseId: 1, status: 1 }],
+    [collection.STUDENT_FEES_COLLECTION, { status: 1 }],
+    [collection.STUDENT_FEES_COLLECTION, { feeAccessDenied: 1 }],
+    [collection.STUDENT_FEES_COLLECTION, { courseId: 1, feeAccessDenied: 1 }],
+    [collection.STUDENT_FEES_COLLECTION, { pendingAmount: 1 }],
+    [collection.STUDENT_FEES_COLLECTION, { updatedAt: -1 }],
     [collection.TEACHER_COLLECTION, { email: 1 }, { unique: true, sparse: true }],
     [collection.TEACHER_COLLECTION, { assignedCourses: 1 }],
     [collection.STUDENTS_COLLECTION, { email: 1 }, { unique: true, sparse: true }],

@@ -12,6 +12,7 @@ const db = require('../config/connection');
 const collection = require('../config/collections');
 const logger = require('../Helpers/logger');
 const courseHelpers = require('../Helpers/course-helper');
+const financeLedgerHelper = require('../Helpers/finance-ledger-helper');
 const classHelper = require('../Helpers/class-helper');
 const mediaHelper = require('../Helpers/media-helper');
 const { decorateClass, decorateCourse } = require('../Helpers/image-url-helper');
@@ -717,6 +718,19 @@ router.get(
 
       if (!course) {
         return res.status(404).render('error', { message: 'Chapter not found.' });
+      }
+
+      const checkStudentId = req.session?.student?._id || req.query?.studentId;
+      if (checkStudentId && ObjectId.isValid(checkStudentId)) {
+        const feeAccess = await financeLedgerHelper.canAccessCourseByFee({
+          studentId: checkStudentId,
+          courseId: course._id
+        });
+        if (!feeAccess.allowed) {
+          return res.status(403).render('error', {
+            message: feeAccess.reason || 'Access Denied — Pending course fee.'
+          });
+        }
       }
 
       const chapter = course.chapters.find(ch => ch.uniqueCode === chapterCode);

@@ -15,10 +15,12 @@ const compression = require('compression');
 const adminAuthRouter = require('./routes/admin-auth');
 const adminStudentsRouter = require('./routes/admin-students');
 const adminTeachersRouter = require('./routes/admin-teachers');
+const adminFinanceTeamRouter = require('./routes/admin-finance-team');
 const adminGamificationRouter = require('./routes/admin-gamification');
 const adminPlatformRouter = require('./routes/admin-platform');
 const adminCurriculumRouter = require('./routes/admin-curriculum');
 var teacherRouter = require('./routes/teacher');
+const financeRouter = require('./routes/finance');
 var adminGovernanceRouter = require('./routes/admin-governance');
 var adminCommunityRouter = require('./routes/admin-community');
 var adminCatalogueRouter = require('./routes/admin-catalogue');
@@ -536,7 +538,7 @@ app.use(
 
 app.use(ensureCsrfToken);
 
-const CSRF_EXEMPT_PATHS = new Set(['/login', '/login/verify-otp', '/login/resend-otp', '/teacher/login']);
+const CSRF_EXEMPT_PATHS = new Set(['/login', '/login/verify-otp', '/login/resend-otp', '/teacher/login', '/finance/login']);
 const MULTIPART_CSRF_ROUTES = [
   /^\/add-students\/?$/,
   /^\/edit-student\/[^/]+\/?$/,
@@ -623,14 +625,16 @@ app.use('/admin', revalidateAdminSessionIfPresent);
 app.use('/admin/community', adminCommunityRouter);
 app.use('/admin/catalogue', adminCatalogueRouter);
 app.use('/admin', adminGovernanceRouter);
-app.use((req, res, next) => (req.path.startsWith('/teacher') ? next() : injectAdminLocals()(req, res, next)));
+app.use((req, res, next) => (req.path.startsWith('/teacher') || req.path.startsWith('/finance') ? next() : injectAdminLocals()(req, res, next)));
 app.use('/', adminAuthRouter);
 app.use('/', adminStudentsRouter);
 app.use('/', adminTeachersRouter);
+app.use('/', adminFinanceTeamRouter);
 app.use('/', adminGamificationRouter);
 app.use('/', adminPlatformRouter);
 app.use('/', adminCurriculumRouter);
 app.use('/teacher', teacherRouter);
+app.use('/finance', financeRouter);
 
 // ======================================
 // ERROR HANDLING

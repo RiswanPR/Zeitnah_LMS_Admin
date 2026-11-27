@@ -1,0 +1,363 @@
+<div class="container-fluid">
+
+  <div class="admins-header">
+    <div>
+      <h2 class="admins-title">
+        <i class="fa-solid fa-coins me-2" style="color:#f59e0b;"></i> Finance Team Management
+      </h2>
+      <p class="admins-sub">Create finance portal accounts, assign billing capabilities, and manage access status</p>
+    </div>
+    <button type="button" class="btn-add-admin" id="openAddFinanceModalBtn" data-bs-toggle="modal" data-bs-target="#addFinanceMemberModal">
+      <i class="fa-solid fa-user-plus"></i>
+      <span>Add Finance Member</span>
+    </button>
+  </div>
+
+  {{#if flashErr}}
+  <div class="alert alert-danger mb-3" role="alert">{{flashErr}}</div>
+  {{/if}}
+  {{#if flashSuccess}}
+  <div class="alert alert-success mb-3" role="alert">{{flashSuccess}}</div>
+  {{/if}}
+
+  <div class="admins-stats">
+    <div class="astat-box">
+      <i class="fa-solid fa-users"></i>
+      <div>
+        <strong>{{stats.total}}</strong>
+        <small>Total Members</small>
+      </div>
+    </div>
+    <div class="astat-box">
+      <i class="fa-solid fa-circle-check" style="color:#10b981;"></i>
+      <div>
+        <strong>{{stats.active}}</strong>
+        <small>Active</small>
+      </div>
+    </div>
+    <div class="astat-box">
+      <i class="fa-solid fa-user-lock" style="color:#f59e0b;"></i>
+      <div>
+        <strong>{{stats.suspended}}</strong>
+        <small>Suspended</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEARCH / FILTER BAR -->
+  <form method="GET" action="/finance-team" class="card p-3 mb-4" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+    <div class="row g-2 align-items-center">
+      <div class="col-md-6">
+        <input type="text" name="search" value="{{filters.search}}" class="form-control" placeholder="Search by name, email, or phone...">
+      </div>
+      <div class="col-md-3">
+        <select name="status" class="form-select form-control">
+          <option value="all" {{#ifEquals filters.status 'all'}}selected{{/ifEquals}}>All Statuses</option>
+          <option value="active" {{#ifEquals filters.status 'active'}}selected{{/ifEquals}}>Active Only</option>
+          <option value="suspended" {{#ifEquals filters.status 'suspended'}}selected{{/ifEquals}}>Suspended Only</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-grow-1">Filter</button>
+        <a href="/finance-team" class="btn btn-outline-secondary">Reset</a>
+      </div>
+    </div>
+  </form>
+
+  <!-- MEMBERS TABLE -->
+  <div class="admins-card">
+    {{#if members.length}}
+      <table class="admins-table" id="financeTeamTable">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Member</th>
+            <th>Email</th>
+            <th>Status</th>
+            <th>Capabilities</th>
+            <th>Created</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each members}}
+          <tr id="finance-row-{{this._id}}">
+            <td class="row-num">{{inc @index}}</td>
+            <td>
+              <div class="admin-identity">
+                <div class="admin-avatar">{{#if this.name}}{{this.name.[0]}}{{else}}F{{/if}}</div>
+                <div>
+                  <strong>{{this.name}}</strong>
+                  <small>{{#if this.phone}}{{this.phone}}{{else}}{{this.role}}{{/if}}</small>
+                </div>
+              </div>
+            </td>
+            <td>{{this.email}}</td>
+            <td>
+              {{#if this.isActive}}
+                <span class="badge bg-success">Active</span>
+              {{else}}
+                <span class="badge bg-warning text-dark">Suspended</span>
+              {{/if}}
+            </td>
+            <td>
+              <div class="d-flex flex-wrap gap-1">
+                {{#each this.capabilities}}
+                  <span class="badge bg-secondary" style="font-size:11px;">{{this}}</span>
+                {{/each}}
+              </div>
+            </td>
+            <td>
+              {{#if this.createdAt}}{{formatDateTime this.createdAt}}{{else}}—{{/if}}
+            </td>
+            <td>
+              <div class="d-flex gap-2">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-info btn-edit-finance-caps"
+                  data-member-id="{{this._id}}"
+                  data-member-name="{{this.name}}"
+                >
+                  <i class="fa-solid fa-sliders"></i>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm {{#if this.isActive}}btn-outline-warning{{else}}btn-outline-success{{/if}} btn-toggle-finance-status"
+                  data-member-id="{{this._id}}"
+                  data-member-name="{{this.name}}"
+                  data-next-status="{{#if this.isActive}}suspended{{else}}active{{/if}}"
+                >
+                  {{#if this.isActive}}Suspend{{else}}Activate{{/if}}
+                </button>
+              </div>
+            </td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+    {{else}}
+      <div class="empty-admins">
+        <i class="fa-solid fa-users-slash"></i>
+        <h4>No finance team members found</h4>
+        <p>Add a finance team member to grant access to the Finance Portal (/finance/login).</p>
+      </div>
+    {{/if}}
+  </div>
+
+</div>
+
+<!-- ADD FINANCE MEMBER MODAL -->
+<div class="modal fade" id="addFinanceMemberModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+      <form id="addFinanceMemberForm" method="POST" action="/finance-team/add">
+        <input type="hidden" name="_csrf" value="{{csrfToken}}">
+        <div class="modal-header" style="border-bottom:1px solid var(--border);">
+          <h5 class="modal-title"><i class="fa-solid fa-user-plus me-2"></i>Add Finance Team Member</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Full Name *</label>
+              <input type="text" name="name" class="form-control" required maxlength="120" placeholder="e.g., Priya Menon">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Email Address *</label>
+              <input type="email" name="email" class="form-control" required placeholder="finance@zeitnah.com">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Password * (min 8 chars)</label>
+              <input type="password" name="password" class="form-control" required minlength="8" autocomplete="new-password">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Phone (optional)</label>
+              <input type="text" name="phone" class="form-control" placeholder="+91 9876543210">
+            </div>
+          </div>
+
+          <hr style="border-color:var(--border);">
+          <label class="form-label fw-bold">Finance Portal Capabilities</label>
+          <div class="row g-2">
+            {{#each capabilityOptions}}
+            <div class="col-md-6">
+              <label class="d-flex align-items-start gap-2 p-2 rounded" style="border:1px solid var(--border);cursor:pointer;">
+                <input type="checkbox" name="capabilities" value="{{this.key}}" checked class="mt-1">
+                <span>
+                  <strong class="d-block" style="font-size:13px;">{{this.label}}</strong>
+                  <small class="text-muted" style="font-size:11px;">{{this.desc}}</small>
+                </span>
+              </label>
+            </div>
+            {{/each}}
+          </div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid var(--border);">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-warning fw-bold">Create Member</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT CAPABILITIES MODAL -->
+<div class="modal fade" id="editFinanceCapsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+      <form id="editFinanceCapsForm">
+        <input type="hidden" id="editCapsMemberId" value="">
+        <div class="modal-header" style="border-bottom:1px solid var(--border);">
+          <h5 class="modal-title">Edit Capabilities: <span id="editCapsMemberName"></span></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-2" id="editCapsCheckboxes">
+            {{#each capabilityOptions}}
+            <div class="col-md-6">
+              <label class="d-flex align-items-start gap-2 p-2 rounded" style="border:1px solid var(--border);cursor:pointer;">
+                <input type="checkbox" class="edit-cap-checkbox mt-1" value="{{this.key}}">
+                <span>
+                  <strong class="d-block" style="font-size:13px;">{{this.label}}</strong>
+                  <small class="text-muted" style="font-size:11px;">{{this.desc}}</small>
+                </span>
+              </label>
+            </div>
+            {{/each}}
+          </div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid var(--border);">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Capabilities</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<style>
+.admins-header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
+.admins-title { font-size:26px; font-weight:800; color:var(--text); margin:0 0 4px; }
+.admins-sub { font-size:13.5px; color:var(--muted); margin:0; }
+.btn-add-admin { display:inline-flex; align-items:center; gap:9px; padding:11px 22px; border-radius:14px; background:linear-gradient(135deg, #f59e0b, #d97706); color:#111827; font-weight:700; font-size:14px; border:none; cursor:pointer; }
+.admins-stats { display:flex; gap:14px; margin-bottom:20px; flex-wrap:wrap; }
+.astat-box { display:flex; align-items:center; gap:12px; padding:14px 20px; border-radius:14px; background:var(--surface); border:1px solid var(--border); min-width:160px; }
+.astat-box i { font-size:20px; color:var(--brand); }
+.astat-box strong { display:block; font-size:20px; color:var(--text); }
+.astat-box small { color:var(--muted); font-size:12px; }
+.admins-card { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:16px; overflow-x:auto; }
+.admins-table { width:100%; border-collapse:collapse; color:var(--text); }
+.admins-table th { font-size:12px; text-transform:uppercase; color:var(--muted); padding:12px; border-bottom:1px solid var(--border); text-align:left; }
+.admins-table td { padding:12px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.admin-identity { display:flex; align-items:center; gap:10px; }
+.admin-avatar { width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg, #f59e0b, #d97706); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; flex-shrink:0; }
+.admin-identity strong { display:block; }
+.admin-identity small { color:var(--muted); font-size:12px; }
+.empty-admins { text-align:center; padding:48px 20px; color:var(--muted); }
+.empty-admins i { font-size:36px; margin-bottom:12px; opacity:0.6; }
+</style>
+
+<script id="financeTeamMembersData" type="application/json">{{{safeJson members}}}</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var membersPayload = [];
+  try {
+    membersPayload = JSON.parse(document.getElementById('financeTeamMembersData')?.textContent || '[]');
+  } catch (e) {
+    membersPayload = [];
+  }
+  var memberMap = new Map();
+  if (Array.isArray(membersPayload)) {
+    membersPayload.forEach(function (m) {
+      if (m && m._id) memberMap.set(String(m._id), m);
+    });
+  }
+
+  document.querySelectorAll('.btn-toggle-finance-status').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.dataset.memberId || '';
+      var name = btn.dataset.memberName || 'this member';
+      var nextStatus = btn.dataset.nextStatus || 'toggle';
+
+      Swal.fire({
+        title: (nextStatus === 'suspended' ? 'Suspend ' : 'Activate ') + name + '?',
+        text: nextStatus === 'suspended'
+          ? 'They will immediately lose access to the Finance Portal.'
+          : 'They will regain access to the Finance Portal.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, continue'
+      }).then(function (result) {
+        if (!result.isConfirmed) return;
+        fetch('/finance-team/' + encodeURIComponent(id) + '/status', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
+          },
+          body: JSON.stringify({ status: nextStatus })
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.success) {
+              return Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Action failed.' });
+            }
+            window.location.reload();
+          })
+          .catch(function () {
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while updating status.' });
+          });
+      });
+    });
+  });
+
+  document.querySelectorAll('.btn-edit-finance-caps').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.dataset.memberId || '';
+      var member = memberMap.get(id);
+      document.getElementById('editCapsMemberId').value = id;
+      document.getElementById('editCapsMemberName').textContent = btn.dataset.memberName || '';
+
+      var currentCaps = new Set(Array.isArray(member?.capabilities) ? member.capabilities : []);
+      document.querySelectorAll('.edit-cap-checkbox').forEach(function (cb) {
+        cb.checked = currentCaps.has(cb.value);
+      });
+
+      if (window.bootstrap?.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(document.getElementById('editFinanceCapsModal')).show();
+      }
+    });
+  });
+
+  var editForm = document.getElementById('editFinanceCapsForm');
+  if (editForm) {
+    editForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var id = document.getElementById('editCapsMemberId').value;
+      var selectedCaps = Array.from(document.querySelectorAll('.edit-cap-checkbox:checked')).map(function (cb) {
+        return cb.value;
+      });
+      fetch('/finance-team/' + encodeURIComponent(id) + '/capabilities', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
+        },
+        body: JSON.stringify({ capabilities: selectedCaps })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.success) {
+            return Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Update failed.' });
+          }
+          window.location.reload();
+        })
+        .catch(function () {
+          Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while updating capabilities.' });
+        });
+    });
+  }
+});
+</script>

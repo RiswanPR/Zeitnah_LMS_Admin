@@ -24,6 +24,7 @@ const ffprobeStatic = require('ffprobe-static');
 const { getVideoDurationInSeconds } = require('get-video-duration');
 const { decorateClass, decorateCourse, decorateProfileImage } = require('../Helpers/image-url-helper');
 const gamificationHelper = require('../Helpers/gamification-helper');
+const financeLedgerHelper = require('../Helpers/finance-ledger-helper');
 const { verifyCsrf } = require('../middleware/csrf');
 
 // ═══════════════════════════════════════════════════
@@ -128,6 +129,7 @@ router.use(async (req, res, next) => {
     logger.warn('Teacher session image signing warning:', err.message);
   }
   res.locals.admins = false;
+  res.locals.financePanel = false;
   res.locals.sessionTeacher = req.session.teacher
     ? teacherHelper.sanitizeTeacherForSession(req.session.teacher)
     : null;
@@ -732,6 +734,19 @@ router.get('/watch-class/:chapterCode/:classId', verifyTeacherLogin, validateObj
 
     if (!course) {
       return res.status(404).render('error', { message: 'Chapter not found.' });
+    }
+
+    const checkStudentId = req.session?.student?._id || req.query?.studentId;
+    if (checkStudentId && ObjectId.isValid(checkStudentId)) {
+      const feeAccess = await financeLedgerHelper.canAccessCourseByFee({
+        studentId: checkStudentId,
+        courseId: course._id
+      });
+      if (!feeAccess.allowed) {
+        return res.status(403).render('error', {
+          message: feeAccess.reason || 'Access Denied — Pending course fee.'
+        });
+      }
     }
 
     const owns = await teacherHelper.teacherOwnsCourse(teacherId, course._id);

@@ -1,6 +1,8 @@
 module.exports = {
 
     ADMIN_COLLECTION:'admin',
+    FINANCE_TEAM_COLLECTION: 'finance_team',
+    STUDENT_FEES_COLLECTION: 'student_fee_ledgers',
     COURSE_COLLECTION:'courses',
     STUDENTS_COLLECTION:'users',
     SETTINGS_COLLECTION: 'settings',

@@ -12,6 +12,8 @@ const injectAdminLocals = ({ setAdminsFlag = false } = {}) => {
     if (setAdminsFlag) {
       res.locals.admins = true;
     }
+    res.locals.teacherPanel = false;
+    res.locals.financePanel = false;
     res.locals.viewMode = req.query?.view === 'table' ? 'table' : 'card';
     res.locals.sessionAdmin = admin;
     res.locals.isSuperuser = Boolean(admin && admin.role === 'superuser');
@@ -33,6 +35,7 @@ const injectAdminLocals = ({ setAdminsFlag = false } = {}) => {
     res.locals.canViewAuditLogs = permissionsHelper.hasCapability(admin, 'view_audit_logs');
     res.locals.canViewErrors = permissionsHelper.hasCapability(admin, 'view_system_errors');
     res.locals.canManageSettings = permissionsHelper.hasCapability(admin, 'manage_settings');
+    res.locals.canManageFinanceTeam = permissionsHelper.hasCapability(admin, 'manage_finance_team');
 
     next();
   };

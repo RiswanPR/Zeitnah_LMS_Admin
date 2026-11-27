@@ -1,0 +1,191 @@
+<div class="container-fluid">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <h2 class="mb-1" style="font-weight:800;color:var(--text);">
+        <i class="fa-solid fa-tags me-2" style="color:var(--finance-accent);"></i> Course Pricing &amp; Fee Schedules
+      </h2>
+      <p class="mb-0 text-muted">Configure course prices without mutating existing student fee contracts</p>
+    </div>
+  </div>
+
+  {{#if flashErr}}
+  <div class="alert alert-danger mb-3" role="alert">{{flashErr}}</div>
+  {{/if}}
+  {{#if flashSuccess}}
+  <div class="alert alert-success mb-3" role="alert">{{flashSuccess}}</div>
+  {{/if}}
+
+  <div class="row g-3 mb-4">
+    <div class="col-md-3">
+      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+        <small class="text-muted">Total Courses</small>
+        <strong class="fs-4">{{summary.totalCourses}}</strong>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+        <small class="text-muted">Total Enrolled</small>
+        <strong class="fs-4">{{summary.totalEnrolled}}</strong>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+        <small class="text-muted">Collected Fees</small>
+        <strong class="fs-4 text-success">{{summary.totalCollected}}</strong>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+        <small class="text-muted">Pending Fees</small>
+        <strong class="fs-4 text-warning">{{summary.totalPending}}</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow-x:auto;">
+    {{#if courses.length}}
+    <table class="table table-borderless align-middle mb-0" style="color:var(--text);">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:12px;text-transform:uppercase;">
+          <th>#</th>
+          <th>Course</th>
+          <th>Price</th>
+          <th>Enrolled</th>
+          <th>Ledgers</th>
+          <th>Collected</th>
+          <th>Pending</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each courses}}
+        <tr style="border-bottom:1px solid var(--border);">
+          <td>{{inc @index}}</td>
+          <td>
+            <strong class="d-block">{{this.name}}</strong>
+            <small class="text-muted">{{this.type}} · {{this.duration}}</small>
+          </td>
+          <td>
+            <strong>{{this.currency}} {{this.price}}</strong>
+            {{#if this.feeNotes}}
+            <small class="d-block text-muted">{{this.feeNotes}}</small>
+            {{/if}}
+          </td>
+          <td>{{this.enrolledCount}}</td>
+          <td>{{this.ledgerCount}}</td>
+          <td class="text-success fw-semibold">{{this.collectedFees}}</td>
+          <td class="text-warning fw-semibold">{{this.pendingFees}}</td>
+          <td>
+            <div class="d-flex gap-2">
+              <a href="/finance/students?courseId={{this._id}}" class="btn btn-sm btn-outline-secondary">Ledgers</a>
+              {{#if (or ../canManageCoursePricing ../isSuperuser)}}
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-warning btn-edit-course-price"
+                data-course-id="{{this._id}}"
+                data-course-name="{{this.name}}"
+                data-course-price="{{this.price}}"
+                data-course-currency="{{this.currency}}"
+                data-course-notes="{{this.feeNotes}}"
+              >
+                Edit Price
+              </button>
+              {{/if}}
+            </div>
+          </td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+    {{else}}
+    <div class="text-center py-5 text-muted">No courses available.</div>
+    {{/if}}
+  </div>
+</div>
+
+<!-- UPDATE COURSE PRICE MODAL -->
+<div class="modal fade" id="editCoursePriceModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+      <form id="editCoursePriceForm">
+        <input type="hidden" id="priceCourseId" value="">
+        <div class="modal-header" style="border-bottom:1px solid var(--border);">
+          <h5 class="modal-title">Update Price: <span id="priceCourseTitle"></span></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="coursePriceInput" class="form-label">Course Fee *</label>
+            <input type="number" step="0.01" min="0" id="coursePriceInput" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label for="courseCurrencyInput" class="form-label">Currency</label>
+            <input type="text" id="courseCurrencyInput" class="form-control" maxlength="6" value="INR" required>
+          </div>
+          <div class="mb-2">
+            <label for="courseFeeNotesInput" class="form-label">Fee Notes (optional)</label>
+            <textarea id="courseFeeNotesInput" class="form-control" rows="2" maxlength="500"></textarea>
+          </div>
+          <small class="text-muted">Updating course pricing applies to new enrollments and keeps existing student fee ledgers unchanged.</small>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid var(--border);">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-warning fw-bold">Save Price</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script id="financeCoursesData" type="application/json">{{{safeJson courses}}}</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var modalEl = document.getElementById('editCoursePriceModal');
+  var formEl = document.getElementById('editCoursePriceForm');
+
+  document.querySelectorAll('.btn-edit-course-price').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.getElementById('priceCourseId').value = btn.dataset.courseId || '';
+      document.getElementById('priceCourseTitle').textContent = btn.dataset.courseName || 'Course';
+      document.getElementById('coursePriceInput').value = btn.dataset.coursePrice || '0';
+      document.getElementById('courseCurrencyInput').value = btn.dataset.courseCurrency || 'INR';
+      document.getElementById('courseFeeNotesInput').value = btn.dataset.courseNotes || '';
+      if (window.bootstrap?.Modal && modalEl) {
+        window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      }
+    });
+  });
+
+  if (formEl) {
+    formEl.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var id = document.getElementById('priceCourseId').value;
+      var payload = {
+        price: document.getElementById('coursePriceInput').value,
+        currency: document.getElementById('courseCurrencyInput').value,
+        feeNotes: document.getElementById('courseFeeNotesInput').value
+      };
+
+      fetch('/finance/courses/' + encodeURIComponent(id) + '/price', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
+        },
+        body: JSON.stringify(payload)
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.success) {
+            return Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Failed to update price.' });
+          }
+          window.location.reload();
+        })
+        .catch(function () {
+          Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while updating course price.' });
+        });
+    });
+  }
+});
+</script>

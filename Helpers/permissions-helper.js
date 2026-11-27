@@ -3,6 +3,14 @@
  * Implements server-side capability resolution for administrator roles.
  */
 
+const FINANCE_CAPABILITIES = [
+  'manage_finance_team',
+  'manage_course_pricing',
+  'record_payments',
+  'enforce_fee_access',
+  'view_finance_reports'
+];
+
 const ROLE_CAPABILITIES = {
   superuser: [
     'manage_all',
@@ -37,7 +45,16 @@ const ROLE_CAPABILITIES = {
     'manage_courses',
     'manage_classes',
     'manage_teachers',
-    'manage_course_assignments'
+    'manage_course_assignments',
+    ...FINANCE_CAPABILITIES
+  ],
+  finance_admin: [
+    ...FINANCE_CAPABILITIES,
+    'view_audit_logs'
+  ],
+  finance: [
+    ...FINANCE_CAPABILITIES,
+    'view_audit_logs'
   ],
   admin: [
     'manage_network',
@@ -126,7 +143,7 @@ const ROLE_CAPABILITIES = {
 const hasCapability = (admin, capability) => {
   if (!admin) return false;
   const role = (admin.role || 'admin').toLowerCase();
-  
+
   // Superuser has all permissions
   if (role === 'superuser') return true;
 
@@ -150,33 +167,52 @@ const getAdminCapabilities = (admin) => {
   return ROLE_CAPABILITIES[role] || [];
 };
 
+const hasFinanceAccess = (user) => {
+  if (!user) return false;
+  const role = String(user.role || '').toLowerCase();
+  if (role === 'superuser' || role === 'finance_admin' || role === 'finance') {
+    return true;
+  }
+  return FINANCE_CAPABILITIES.some((cap) => hasCapability(user, cap));
+};
+
 const requireCapability = (capability) => {
   const required = Array.isArray(capability) ? capability : [capability];
   return (req, res, next) => {
-    const admin = req.session?.admin;
-    if (!admin) {
-      if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
-        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      const isFinanceScope = Boolean(
+        req.baseUrl?.startsWith('/finance') ||
+        req.originalUrl?.startsWith('/finance') ||
+        res.locals?.financePanel
+      );
+      const actor = isFinanceScope
+        ? (req.session?.finance || req.session?.admin)
+        : req.session?.admin;
+
+      if (!actor) {
+        if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
+          return res.status(401).json({ success: false, message: 'Authentication required.' });
+        }
+        return res.redirect(isFinanceScope ? '/finance/login' : '/login');
       }
-      return res.redirect('/login');
-    }
 
-    if (!required.some((cap) => hasCapability(admin, cap))) {
-      if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
-        return res.status(403).json({ success: false, message: 'Permission denied: Insufficient privileges.' });
-      }
-      return res.status(403).render('error', { 
-        message: `Access Denied: You do not have permission to perform this action (${required.join(' or ')}).` 
-      });
-    }
+        if (!required.some((cap) => hasCapability(actor, cap))) {
+          if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
+            return res.status(403).json({ success: false, message: 'Permission denied: Insufficient privileges.' });
+          }
+          return res.status(403).render('error', {
+            message: `Access Denied: You do not have permission to perform this action (${required.join(' or ')}).`
+          });
+        }
 
-    next();
-  };
-};
+        next();
+      };
+    };
 
-module.exports = {
-  ROLE_CAPABILITIES,
-  hasCapability,
-  getAdminCapabilities,
-  requireCapability
-};
+    module.exports = {
+      FINANCE_CAPABILITIES,
+      ROLE_CAPABILITIES,
+      hasCapability,
+      hasFinanceAccess,
+      getAdminCapabilities,
+      requireCapability
+    };

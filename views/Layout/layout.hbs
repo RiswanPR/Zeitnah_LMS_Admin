@@ -62,7 +62,7 @@
             if (token) {
               try {
                 this.setRequestHeader('X-CSRF-Token', token);
-              } catch (e) {}
+              } catch (e) { }
             }
           }
           return origSend.apply(this, arguments);
@@ -1020,10 +1020,10 @@
 
   {{#if admins}}
   {{>Admin-Header}}
-  {{/if}}
-
-  {{#if teacherPanel}}
+  {{else if teacherPanel}}
   {{>Teacher-Header}}
+  {{else if financePanel}}
+  {{>Finance-Header}}
   {{/if}}
 
   <main class="page-fade">

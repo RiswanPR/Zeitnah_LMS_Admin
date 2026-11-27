@@ -1,0 +1,229 @@
+<div class="fn-login-bg">
+  <div class="fn-blob fn-blob-1"></div>
+  <div class="fn-blob fn-blob-2"></div>
+</div>
+
+<div class="fn-login-wrapper">
+  <div class="fn-login-card">
+    <div class="fn-brand">
+      <div class="fn-brand-icon">
+        <i class="fa-solid fa-coins" style="font-size:24px;color:#f59e0b;"></i>
+      </div>
+      <div>
+        <h1 class="mb-0" style="font-size:22px;font-weight:800;color:#fff;letter-spacing:.6px;">ZEITNAH</h1>
+        <small style="color:#f59e0b;font-weight:600;">Finance Portal</small>
+      </div>
+    </div>
+
+    <h2 class="mb-1" style="font-size:22px;font-weight:700;color:#fff;">Finance Sign In</h2>
+    <p class="mb-4" style="font-size:14px;color:#94a3b8;">Sign in with your finance team credentials</p>
+
+    {{#if loginErr}}
+    <div class="fn-alert-error mb-3">
+      <i class="fa-solid fa-circle-exclamation"></i>
+      <span>{{loginErr}}</span>
+    </div>
+    {{/if}}
+
+    <form action="/finance/login" method="POST" autocomplete="off" novalidate>
+      <input type="hidden" name="_csrf" value="{{csrfToken}}">
+
+      <div class="mb-3">
+        <label for="financeEmail" class="fn-label">Email Address</label>
+        <div class="fn-input-wrap">
+          <i class="fa-regular fa-envelope"></i>
+          <input
+            type="email"
+            id="financeEmail"
+            name="Email"
+            placeholder="finance@zeitnah.com"
+            autocomplete="email"
+            required
+          >
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <label for="financePassword" class="fn-label">Password</label>
+        <div class="fn-input-wrap">
+          <i class="fa-solid fa-lock"></i>
+          <input
+            type="password"
+            id="financePassword"
+            name="Password"
+            placeholder="Enter your password"
+            autocomplete="current-password"
+            required
+          >
+          <button type="button" class="fn-eye" id="financeTogglePwdBtn" aria-label="Toggle password visibility">
+            <i class="fa-regular fa-eye" id="financeEyeIcon"></i>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="fn-btn-primary">
+        <span>Sign In to Finance</span>
+        <i class="fa-solid fa-arrow-right"></i>
+      </button>
+    </form>
+
+    <p class="fn-login-footer mt-4 mb-0">
+      <i class="fa-solid fa-shield-halved"></i>
+      Secured access &nbsp;·&nbsp; Zeitnah Finance Portal
+    </p>
+  </div>
+</div>
+
+<style>
+body {
+  background: #080c14 !important;
+  overflow-x: hidden;
+}
+main {
+  margin-left: 0 !important;
+  padding: 0 !important;
+}
+.fn-login-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 20% 20%, #1c1917 0%, #080c14 65%);
+}
+.fn-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(85px);
+  opacity: 0.3;
+}
+.fn-blob-1 {
+  width: 440px;
+  height: 440px;
+  background: radial-gradient(circle, #f59e0b, transparent);
+  top: -120px;
+  left: -100px;
+}
+.fn-blob-2 {
+  width: 360px;
+  height: 360px;
+  background: radial-gradient(circle, #10b981, transparent);
+  bottom: -90px;
+  right: -80px;
+}
+.fn-login-wrapper {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px 16px;
+}
+.fn-login-card {
+  width: 100%;
+  max-width: 448px;
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 24px;
+  padding: 40px 36px 32px;
+}
+.fn-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+.fn-brand-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fn-alert-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+  font-size: 13px;
+}
+.fn-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd5e1;
+  margin-bottom: 6px;
+}
+.fn-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 0 14px;
+}
+.fn-input-wrap i {
+  color: #64748b;
+  font-size: 14px;
+}
+.fn-input-wrap input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #fff;
+  padding: 12px 10px;
+  font-size: 14px;
+}
+.fn-eye {
+  background: none;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+}
+.fn-btn-primary {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: none;
+  border-radius: 12px;
+  padding: 13px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #111827;
+  background: linear-gradient(135deg, #f59e0b, #fbbf24);
+  cursor: pointer;
+}
+.fn-login-footer {
+  text-align: center;
+  font-size: 12px;
+  color: #64748b;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var btn = document.getElementById('financeTogglePwdBtn');
+  var input = document.getElementById('financePassword');
+  var icon = document.getElementById('financeEyeIcon');
+  if (!btn || !input || !icon) return;
+  btn.addEventListener('click', function () {
+    var nextType = input.type === 'password' ? 'text' : 'password';
+    input.type = nextType;
+    icon.className = nextType === 'text' ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+  });
+});
+</script>

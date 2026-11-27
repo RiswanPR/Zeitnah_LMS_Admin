@@ -8,6 +8,7 @@ router.use((req, res, next) => (req.path.startsWith('/teacher') ? next() : injec
 router.use(require('./admin-auth'));
 router.use(require('./admin-students'));
 router.use(require('./admin-teachers'));
+router.use(require('./admin-finance-team'));
 router.use(require('./admin-gamification'));
 router.use(require('./admin-platform'));
 router.use(require('./admin-curriculum'));

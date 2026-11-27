@@ -17,6 +17,7 @@ const {
     normalizePagination,
     buildPaginationMeta,
 } = require('./pagination-helper');
+const financeLedgerHelper = require('./finance-ledger-helper');
 
 // Helper to delete all S3 & VdoCipher assets associated with a chapter recursively
 const deleteChapterFiles = async (chapter) => {
@@ -211,1040 +212,1073 @@ module.exports = {
             throw err;
         }
     },
-    getCourseDetails: (courseId) => {
-        return new Promise(async (resolve, reject) => {
-            try {
-                if (!ObjectId.isValid(courseId)) return resolve(null);
+        canStudentAccessCourse: (studentId, courseId, options = {}) => {
+            return financeLedgerHelper.canAccessCourseByFee({ studentId, courseId, ...options });
+        },
+            getCourseDetails: (courseId, options = {}) => {
+                return new Promise(async (resolve, reject) => {
+                    try {
+                        if (!ObjectId.isValid(courseId)) return resolve(null);
 
-                let course = await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .findOne({
-                        _id: new ObjectId(courseId)
-                    });
-
-                resolve(await decorateCourse(course));
-
-            } catch (err) {
-                reject(err);
-            }
-        });
-    },
-    updateCourse: (courseId, data) => {
-        return new Promise(async (resolve, reject) => {
-            try {
-                if (!ObjectId.isValid(courseId)) {
-                    throw new Error('Invalid course id');
-                }
-
-                await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .updateOne(
-                        { _id: new ObjectId(courseId) },
-                        {
-                            $set: {
-                                name: String(data.name || '').trim(),
-                                Total_Fees: Math.max(0, Number(data.Total_Fees) || 0),
-                                type: data.type,
-                                accessType: data.accessType === 'paid' ? 'paid' : 'free',
-                                description: String(data.description || '').trim(),
-                                updatedAt: new Date()
-                            }
-                        }
-                    );
-
-                resolve();
-
-            } catch (err) {
-                reject(err);
-            }
-        });
-    },
-    getCourseChapters: (courseId) => {
-        return new Promise(async (resolve, reject) => {
-            try {
-                if (!ObjectId.isValid(courseId)) {
-                    return resolve({
-                        courseName: "Course Chapters",
-                        chapters: []
-                    });
-                }
-
-                let course = await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .findOne({
-                        _id: new ObjectId(courseId)
-                    });
-
-                if (!course) {
-                    return resolve({
-                        courseName: "Course Chapters",
-                        chapters: []
-                    });
-                }
-
-                // SORT CHAPTERS
-                let chapters = (course.chapters || [])
-                    .sort((a, b) => a.order - b.order);
-
-                await Promise.all(chapters.map(decorateChapter));
-
-                resolve({
-                    courseName: course.name,
-                    chapters
-                });
-
-            } catch (err) {
-                reject(err);
-            }
-        });
-    },
-
-    // imageUrl is the Firebase public URL for the chapter image
-    addChapter: async (chapter, imageUrl, uniqueCode) => {
-        try {
-            if (!ObjectId.isValid(chapter.package)) {
-                throw new Error("Invalid course");
-            }
-
-            let course = await db.get()
-                .collection(collection.COURSE_COLLECTION)
-                .findOne({
-                    _id: new ObjectId(chapter.package)
-                });
-
-            if (!course) {
-                throw new Error("Course not found");
-            }
-
-            const chaptersCount = (course.chapters || []).length;
-
-            let chapterObj = {
-                package: course.name,
-                title: chapter.title,
-                order: chaptersCount + 1,
-                description: chapter.description,
-                imageName: imageUrl,   // stored as Firebase URL
-                uniqueCode: uniqueCode,
-                courseId: chapter.package,
-                classes: []
-            };
-
-            let result = await db.get()
-                .collection(collection.COURSE_COLLECTION)
-                .updateOne(
-                    {
-                        _id: new ObjectId(chapter.package)
-                    },
-                    {
-                        $push: {
-                            chapters: chapterObj
-                        }
-                    }
-                );
-
-
-            return chapterObj;
-
-        } catch (err) {
-            throw err;
-        }
-    },
-
-
-    getAllChapters: () => {
-        return new Promise(async (resolve, reject) => {
-            try {
-
-                let courses = await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .find()
-                    .toArray();
-
-                let allChapters = [];
-
-                courses.forEach(course => {
-
-                    if (course.chapters && course.chapters.length) {
-
-                        course.chapters.forEach(chapter => {
-                            allChapters.push({
-                                ...chapter,
-                                courseId: course._id,
-                                courseTitle: course.name
+                        if (options?.studentId && ObjectId.isValid(options.studentId)) {
+                            const feeAccess = await financeLedgerHelper.canAccessCourseByFee({
+                                studentId: options.studentId,
+                                courseId,
+                                enforcePendingBalance: Boolean(options.enforcePendingBalance)
                             });
-                        });
+                            if (!feeAccess.allowed) {
+                                const err = new Error(feeAccess.reason || 'Course access restricted due to pending fee.');
+                                err.code = 'FEE_ACCESS_DENIED';
+                                err.statusCode = 403;
+                                err.feeAccess = feeAccess;
+                                return reject(err);
+                            }
+                        }
 
+                        let course = await db.get()
+                            .collection(collection.COURSE_COLLECTION)
+                            .findOne({
+                                _id: new ObjectId(courseId)
+                            });
+
+                        resolve(await decorateCourse(course));
+
+                    } catch (err) {
+                        reject(err);
                     }
-
                 });
+            },
+                updateCourse: (courseId, data) => {
+                    return new Promise(async (resolve, reject) => {
+                        try {
+                            if (!ObjectId.isValid(courseId)) {
+                                throw new Error('Invalid course id');
+                            }
 
-                // SORT BY ORDER ASC
-                allChapters.sort((a, b) => a.order - b.order);
+                            await db.get()
+                                .collection(collection.COURSE_COLLECTION)
+                                .updateOne(
+                                    { _id: new ObjectId(courseId) },
+                                    {
+                                        $set: {
+                                            name: String(data.name || '').trim(),
+                                            Total_Fees: Math.max(0, Number(data.Total_Fees) || 0),
+                                            type: data.type,
+                                            accessType: data.accessType === 'paid' ? 'paid' : 'free',
+                                            description: String(data.description || '').trim(),
+                                            updatedAt: new Date()
+                                        }
+                                    }
+                                );
 
-                await Promise.all(allChapters.map(decorateChapter));
-                resolve(allChapters);
+                            resolve();
 
-            } catch (err) {
-                reject(err);
-            }
-        });
-    },
-    deleteChapter: async (courseId, uniqueCode) => {
-        try {
-            if (!ObjectId.isValid(courseId)) {
-                return { status: false, message: "Invalid course" };
-            }
-
-            // Step 1: Get course
-            let course = await db.get().collection(collection.COURSE_COLLECTION).findOne({
-                _id: new ObjectId(courseId)
-            });
-
-            if (!course) {
-                return { status: false, message: "Course not found" };
-            }
-
-            // Step 2: Find chapter
-            let chapter = course.chapters?.find(ch => ch.uniqueCode == uniqueCode);
-
-            if (!chapter) {
-                return { status: false, message: "Chapter not found" };
-            }
-
-            // Step 3: Delete chapter from DB
-            let result = await db.get().collection(collection.COURSE_COLLECTION).updateOne(
-                { _id: new ObjectId(courseId) },
-                {
-                    $pull: {
-                        chapters: { uniqueCode: uniqueCode }
-                    }
-                }
-            );
-
-            if (result.modifiedCount === 0) {
-                return { status: false, message: "DB delete failed" };
-            }
-
-
-            // Step 4: Delete all S3 & VdoCipher assets associated with the chapter
-            await deleteChapterFiles(chapter);
-
-            return { status: true };
-
-        } catch (err) {
-            return { status: false, message: "Unexpected error" };
-        }
-    },
-    updateChapterUltraSafe: async (
-        courseId,
-        uniqueCode,
-        data,
-        imageFile
-    ) => {
-        try {
-            if (!ObjectId.isValid(courseId) || !ObjectId.isValid(data.package)) {
-                return {
-                    status: false,
-                    message: 'Invalid course'
-                };
-            }
-
-            const oldCourse =
-                await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .findOne({
-                        _id: new ObjectId(courseId)
+                        } catch (err) {
+                            reject(err);
+                        }
                     });
+                },
+                        getCourseChapters: (courseId, options = {}) => {
+                            return new Promise(async (resolve, reject) => {
+                                try {
+                                    if (!ObjectId.isValid(courseId)) {
+                                        return resolve({
+                                            courseName: "Course Chapters",
+                                            chapters: []
+                                        });
+                                    }
 
-            if (!oldCourse) {
-                return {
-                    status: false,
-                    message: 'Old course not found'
-                };
-            }
+                                    if (options?.studentId && ObjectId.isValid(options.studentId)) {
+                                        const feeAccess = await financeLedgerHelper.canAccessCourseByFee({
+                                            studentId: options.studentId,
+                                            courseId,
+                                            enforcePendingBalance: Boolean(options.enforcePendingBalance)
+                                        });
+                                        if (!feeAccess.allowed) {
+                                            const err = new Error(feeAccess.reason || 'Course access restricted due to pending fee.');
+                                            err.code = 'FEE_ACCESS_DENIED';
+                                            err.statusCode = 403;
+                                            err.feeAccess = feeAccess;
+                                            return reject(err);
+                                        }
+                                    }
 
-            const chapter =
-                oldCourse.chapters?.find(
-                    ch =>
-                        ch.uniqueCode ==
-                        uniqueCode
-                );
+                                    let course = await db.get()
+                                        .collection(collection.COURSE_COLLECTION)
+                                        .findOne({
+                                            _id: new ObjectId(courseId)
+                                        });
 
-            if (!chapter) {
-                return {
-                    status: false,
-                    message: 'Chapter not found'
-                };
-            }
+                                    if (!course) {
+                                        return resolve({
+                                            courseName: "Course Chapters",
+                                            chapters: []
+                                        });
+                                    }
 
-            const newCourseId =
-                data.package;
+                                    // SORT CHAPTERS
+                                    let chapters = (course.chapters || [])
+                                        .sort((a, b) => a.order - b.order);
 
-            const isCourseChanged =
-                String(courseId) !==
-                String(newCourseId);
+                                    await Promise.all(chapters.map(decorateChapter));
 
-            let newImageName =
-                chapter.imageName;  // Firebase URL (existing)
+                                    resolve({
+                                        courseName: course.name,
+                                        chapters
+                                    });
 
-            // New image URL passed in from route after Firebase upload
-            if (imageFile) {
-                newImageName = imageFile;  // imageFile is already a Firebase URL in the new flow
-            }
-
-            const updatedChapter = {
-                ...chapter,
-                title: data.title || data.name,
-                order: data.order !== undefined && data.order !== '' ? Number(data.order) : chapter.order,
-                description:
-                    data.description,
-                imageName:
-                    newImageName
-            };
-
-            // same course
-            if (!isCourseChanged) {
-
-                await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .updateOne(
-                        {
-                            _id: new ObjectId(
-                                courseId
-                            ),
-                            "chapters.uniqueCode":
-                                uniqueCode
-                        },
-                        {
-                            $set: {
-                                "chapters.$":
-                                    updatedChapter
-                            }
-                        }
-                    );
-
-            } else {
-                const newCourse =
-                    await db.get()
-                        .collection(collection.COURSE_COLLECTION)
-                        .findOne({
-                            _id: new ObjectId(newCourseId)
-                        });
-
-                if (!newCourse) {
-                    return {
-                        status: false,
-                        message: 'New course not found'
-                    };
-                }
-
-                // remove old
-                await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .updateOne(
-                        {
-                            _id: new ObjectId(
-                                courseId
-                            )
-                        },
-                        {
-                            $pull: {
-                                chapters: {
-                                    uniqueCode
+                                } catch (err) {
+                                    reject(err);
                                 }
-                            }
-                        }
-                    );
-
-                updatedChapter.package =
-                    newCourse.name;
-
-                updatedChapter.courseId =
-                    newCourseId;
-
-                await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .updateOne(
-                        {
-                            _id: new ObjectId(
-                                newCourseId
-                            )
+                            });
                         },
-                        {
-                            $push: {
-                                chapters:
-                                    updatedChapter
-                            }
-                        }
-                    );
-            }
 
-            // Delete old chapter image from Firebase when a new one was uploaded
-            if (imageFile && chapter.imageName) {
-                try {
-                    const oldStoragePath = extractPathFromUrl(chapter.imageName);
-                    if (oldStoragePath) await deleteFromS3(oldStoragePath);
-                } catch (e) {
-                    console.warn('⚠️ Could not delete old chapter image from Firebase:', e.message);
-                }
-            }
+                            // imageUrl is the Firebase public URL for the chapter image
+                            addChapter: async (chapter, imageUrl, uniqueCode) => {
+                                try {
+                                    if (!ObjectId.isValid(chapter.package)) {
+                                        throw new Error("Invalid course");
+                                    }
 
-            return {
-                status: true
-            };
+                                    let course = await db.get()
+                                        .collection(collection.COURSE_COLLECTION)
+                                        .findOne({
+                                            _id: new ObjectId(chapter.package)
+                                        });
 
-        } catch (err) {
-            console.error(
-                'Update Error:',
-                err.message
-            );
+                                    if (!course) {
+                                        throw new Error("Course not found");
+                                    }
 
-            return {
-                status: false,
-                message: err.message
-            };
-        }
-    },
-    getChapter: async (courseId, uniqueCode) => {
-        if (!ObjectId.isValid(courseId)) return null;
-        let course = await db.get().collection(collection.COURSE_COLLECTION).findOne({
-            _id: new ObjectId(courseId)
-        });
+                                    const chaptersCount = (course.chapters || []).length;
 
-        if (!course) return null;
-        let chapter = (course.chapters || []).find(ch => ch.uniqueCode == uniqueCode);
+                                    let chapterObj = {
+                                        package: course.name,
+                                        title: chapter.title,
+                                        order: chaptersCount + 1,
+                                        description: chapter.description,
+                                        imageName: imageUrl,   // stored as Firebase URL
+                                        uniqueCode: uniqueCode,
+                                        courseId: chapter.package,
+                                        classes: []
+                                    };
 
-        return decorateChapter(chapter);
-    },
-    getChaptersByCourseId: async (courseId) => {
-        try {
-            if (!ObjectId.isValid(courseId)) return [];
-
-            let course = await db.get()
-                .collection(collection.COURSE_COLLECTION)
-                .findOne({ _id: new ObjectId(courseId) });
-
-            if (!course) return [];
-
-            // 🔥 sort chapters by order
-            let chapters = (course.chapters || []).sort((a, b) => a.order - b.order);
-
-            await Promise.all(chapters.map(decorateChapter));
-            return chapters;
-
-        } catch (err) {
-            return [];
-        }
-    },
-    getCourseById: async (courseId) => {
-        try {
-            if (!ObjectId.isValid(courseId)) return null;
-            let course = await db.get()
-                .collection(collection.COURSE_COLLECTION)
-                .findOne({ _id: new ObjectId(courseId) });
-
-            return decorateCourse(course);
-
-        } catch (err) {
-            return null;
-        }
-    },
+                                    let result = await db.get()
+                                        .collection(collection.COURSE_COLLECTION)
+                                        .updateOne(
+                                            {
+                                                _id: new ObjectId(chapter.package)
+                                            },
+                                            {
+                                                $push: {
+                                                    chapters: chapterObj
+                                                }
+                                            }
+                                        );
 
 
-    getChapterByCode: (uniqueCode) => {
-        return new Promise(async (resolve, reject) => {
+                                    return chapterObj;
 
-            let course = await db.get()
-                .collection(collection.COURSE_COLLECTION)
-                .findOne({ "chapters.uniqueCode": uniqueCode });
-
-            if (!course) {
-                return resolve(null);
-            }
-
-            let chapter = course.chapters.find(ch => ch.uniqueCode === uniqueCode);
-
-            resolve(await decorateChapter(chapter));
-        });
-    },
-
-    // ======================================
-    // ADD EXERCISE
-    // ======================================
-    // fileUrl is the Firebase public URL for the exercise file
-    addExercise: (data, fileUrl) => {
-        return new Promise(async (resolve, reject) => {
-
-            try {
-                if (
-                    !data.chapterId ||
-                    !ObjectId.isValid(data.classId) ||
-                    !String(data.title || '').trim() ||
-                    !fileUrl
-                ) {
-                    return resolve(false);
-                }
-
-                const exerciseObj = {
-                    _id: new ObjectId(),
-                    title: String(data.title).trim(),
-                    file: fileUrl,   // Firebase URL
-                    type: data.type
-                };
-
-                const result = await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .updateOne(
-                        {
-                            "chapters.uniqueCode": data.chapterId,
-                            "chapters.classes._id": new ObjectId(data.classId)
-                        },
-                        {
-                            $push: {
-                                "chapters.$[chapter].classes.$[class].exercises":
-                                    exerciseObj
-                            }
-                        },
-                        {
-                            arrayFilters: [
-                                {
-                                    "chapter.uniqueCode":
-                                        data.chapterId
-                                },
-                                {
-                                    "class._id":
-                                        new ObjectId(data.classId)
+                                } catch (err) {
+                                    throw err;
                                 }
-                            ]
-                        }
-                    );
-
-                resolve(result.modifiedCount > 0);
-
-            } catch (err) {
-
-                console.error(
-                    'Add Exercise Error:',
-                    err.message
-                );
-
-                reject(err);
-            }
-        });
-    },
-
-
-    // ======================================
-    // DELETE EXERCISE
-    // ======================================
-    deleteExercise: (
-        exerciseId,
-        chapterId,
-        classId
-    ) => {
-        return new Promise(async (resolve, reject) => {
-
-            try {
-                if (!ObjectId.isValid(classId) || !ObjectId.isValid(exerciseId)) {
-                    return resolve(false);
-                }
-
-                const course =
-                    await db.get()
-                        .collection(collection.COURSE_COLLECTION)
-                        .findOne({
-                            "chapters.uniqueCode":
-                                chapterId
-                        });
-
-                if (!course) {
-                    return resolve(false);
-                }
-
-                const chapter =
-                    course.chapters.find(
-                        ch =>
-                            ch.uniqueCode ===
-                            chapterId
-                    );
-
-                if (!chapter) {
-                    return resolve(false);
-                }
-
-                const classData =
-                    (chapter.classes || []).find(
-                        cl =>
-                            String(cl._id) ===
-                            String(classId)
-                    );
-
-                if (!classData) {
-                    return resolve(false);
-                }
-
-                const exercise =
-                    (classData.exercises || []).find(
-                        ex =>
-                            String(ex._id) ===
-                            String(exerciseId)
-                    );
-
-                // Delete exercise file from Firebase
-                if (exercise && exercise.file) {
-                    try {
-                        const storagePath = extractPathFromUrl(exercise.file);
-                        if (storagePath) await deleteFromS3(storagePath);
-                    } catch (e) {
-                        console.warn('⚠️ Could not delete exercise file from Firebase:', e.message);
-                    }
-                }
-
-                // remove from DB
-                await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .updateOne(
-                        {
-                            "chapters.uniqueCode": chapterId,
-                            "chapters.classes._id": new ObjectId(classId)
-                        },
-                        {
-                            $pull: {
-                                "chapters.$[chapter].classes.$[class].exercises": {
-                                    _id:
-                                        new ObjectId(
-                                            exerciseId
-                                        )
-                                }
-                            }
-                        },
-                        {
-                            arrayFilters: [
-                                {
-                                    "chapter.uniqueCode":
-                                        chapterId
-                                },
-                                {
-                                    "class._id":
-                                        new ObjectId(classId)
-                                }
-                            ]
-                        }
-                    );
-
-                resolve(true);
-
-            } catch (err) {
-
-                console.error(
-                    'Delete Exercise Error:',
-                    err.message
-                );
-
-                reject(err);
-            }
-        });
-    },
-
-
-    // ======================================
-    // GET SINGLE EXERCISE
-    // ======================================
-    getExercise: (
-        exerciseId,
-        chapterId,
-        classId
-    ) => {
-        return new Promise(async (resolve, reject) => {
-
-            try {
-                if (!ObjectId.isValid(classId) || !ObjectId.isValid(exerciseId)) {
-                    return resolve(null);
-                }
-
-                const course =
-                    await db.get()
-                        .collection(collection.COURSE_COLLECTION)
-                        .findOne({
-                            "chapters.uniqueCode":
-                                chapterId
-                        });
-
-                if (!course) return resolve(null);
-
-                const chapter =
-                    (course.chapters || []).find(
-                        ch =>
-                            ch.uniqueCode ===
-                            chapterId
-                    );
-
-                if (!chapter) return resolve(null);
-
-                const classData =
-                    (chapter.classes || []).find(
-                        cl =>
-                            String(cl._id) ===
-                            String(classId)
-                    );
-
-                if (!classData) return resolve(null);
-
-                const exercise =
-                    (classData.exercises || []).find(
-                        ex =>
-                            String(ex._id) ===
-                            String(exerciseId)
-                    );
-
-                if (!exercise) return resolve(null);
-
-                resolve({
-                    exercise: await decorateExercise(exercise)
-                });
-
-            } catch (err) {
-
-                console.error(
-                    'Get Exercise Error:',
-                    err.message
-                );
-
-                reject(err);
-            }
-        });
-    },
-
-
-    // ======================================
-    // UPDATE EXERCISE
-    // ======================================
-    updateExercise: async (
-        data,
-        file
-    ) => {
-        try {
-            if (
-                !data.chapterId ||
-                !ObjectId.isValid(data.classId) ||
-                !ObjectId.isValid(data.exerciseId) ||
-                !String(data.title || '').trim()
-            ) {
-                return false;
-            }
-
-            const course =
-                await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .findOne({
-                        "chapters.uniqueCode":
-                            data.chapterId
-                    });
-
-            if (!course) return false;
-
-            const chapter =
-                (course.chapters || []).find(
-                    ch =>
-                        ch.uniqueCode ===
-                        data.chapterId
-                );
-
-            if (!chapter) return false;
-
-            const classData =
-                (chapter.classes || []).find(
-                    cl =>
-                        String(cl._id) ===
-                        String(data.classId)
-                );
-
-            if (!classData) return false;
-
-            const exercise =
-                (classData.exercises || []).find(
-                    ex =>
-                        String(ex._id) ===
-                        String(data.exerciseId)
-                );
-
-            if (!exercise) return false;
-
-            let newFileName =
-                exercise.file;   // existing Firebase URL
-
-            let newType =
-                exercise.type;
-
-            // new file uploaded: file = { newUrl, ext } passed from route
-            if (file) {
-                const ext = file.ext;
-
-                if (ext === 'pdf') newType = 'pdf';
-                else if (ext === 'xls' || ext === 'xlsx') newType = 'excel';
-                else if (ext === 'dwg') newType = 'autocad';
-                else if (ext === 'zip') newType = 'zip';
-
-                // Delete old exercise file from Firebase
-                try {
-                    const oldStoragePath = extractPathFromUrl(exercise.file);
-                    if (oldStoragePath) await deleteFromS3(oldStoragePath);
-                } catch (e) {
-                    console.warn('⚠️ Could not delete old exercise from Firebase:', e.message);
-                }
-
-                newFileName = file.newUrl;  // new Firebase URL
-            }
-
-            const result = await db.get()
-                .collection(collection.COURSE_COLLECTION)
-                .updateOne(
-                    {
-                        "chapters.uniqueCode": data.chapterId,
-                        "chapters.classes._id": new ObjectId(data.classId)
-                    },
-                    {
-                        $set: {
-                            "chapters.$[chapter].classes.$[class].exercises.$[exercise].title":
-                                data.title,
-
-                            "chapters.$[chapter].classes.$[class].exercises.$[exercise].file":
-                                newFileName,
-
-                            "chapters.$[chapter].classes.$[class].exercises.$[exercise].type":
-                                newType
-                        }
-                    },
-                    {
-                        arrayFilters: [
-                            {
-                                "chapter.uniqueCode":
-                                    data.chapterId
                             },
-                            {
-                                "class._id":
-                                    new ObjectId(data.classId)
-                            },
-                            {
-                                "exercise._id":
-                                    new ObjectId(data.exerciseId)
-                            }
-                        ]
+
+
+                                getAllChapters: () => {
+                                    return new Promise(async (resolve, reject) => {
+                                        try {
+
+                                            let courses = await db.get()
+                                                .collection(collection.COURSE_COLLECTION)
+                                                .find()
+                                                .toArray();
+
+                                            let allChapters = [];
+
+                                            courses.forEach(course => {
+
+                                                if (course.chapters && course.chapters.length) {
+
+                                                    course.chapters.forEach(chapter => {
+                                                        allChapters.push({
+                                                            ...chapter,
+                                                            courseId: course._id,
+                                                            courseTitle: course.name
+                                                        });
+                                                    });
+
+                                                }
+
+                                            });
+
+                                            // SORT BY ORDER ASC
+                                            allChapters.sort((a, b) => a.order - b.order);
+
+                                            await Promise.all(allChapters.map(decorateChapter));
+                                            resolve(allChapters);
+
+                                        } catch (err) {
+                                            reject(err);
+                                        }
+                                    });
+                                },
+                                    deleteChapter: async (courseId, uniqueCode) => {
+                                        try {
+                                            if (!ObjectId.isValid(courseId)) {
+                                                return { status: false, message: "Invalid course" };
+                                            }
+
+                                            // Step 1: Get course
+                                            let course = await db.get().collection(collection.COURSE_COLLECTION).findOne({
+                                                _id: new ObjectId(courseId)
+                                            });
+
+                                            if (!course) {
+                                                return { status: false, message: "Course not found" };
+                                            }
+
+                                            // Step 2: Find chapter
+                                            let chapter = course.chapters?.find(ch => ch.uniqueCode == uniqueCode);
+
+                                            if (!chapter) {
+                                                return { status: false, message: "Chapter not found" };
+                                            }
+
+                                            // Step 3: Delete chapter from DB
+                                            let result = await db.get().collection(collection.COURSE_COLLECTION).updateOne(
+                                                { _id: new ObjectId(courseId) },
+                                                {
+                                                    $pull: {
+                                                        chapters: { uniqueCode: uniqueCode }
+                                                    }
+                                                }
+                                            );
+
+                                            if (result.modifiedCount === 0) {
+                                                return { status: false, message: "DB delete failed" };
+                                            }
+
+
+                                            // Step 4: Delete all S3 & VdoCipher assets associated with the chapter
+                                            await deleteChapterFiles(chapter);
+
+                                            return { status: true };
+
+                                        } catch (err) {
+                                            return { status: false, message: "Unexpected error" };
+                                        }
+                                    },
+                                        updateChapterUltraSafe: async (
+                                            courseId,
+                                            uniqueCode,
+                                            data,
+                                            imageFile
+                                        ) => {
+                                            try {
+                                                if (!ObjectId.isValid(courseId) || !ObjectId.isValid(data.package)) {
+                                                    return {
+                                                        status: false,
+                                                        message: 'Invalid course'
+                                                    };
+                                                }
+
+                                                const oldCourse =
+                                                    await db.get()
+                                                        .collection(collection.COURSE_COLLECTION)
+                                                        .findOne({
+                                                            _id: new ObjectId(courseId)
+                                                        });
+
+                                                if (!oldCourse) {
+                                                    return {
+                                                        status: false,
+                                                        message: 'Old course not found'
+                                                    };
+                                                }
+
+                                                const chapter =
+                                                    oldCourse.chapters?.find(
+                                                        ch =>
+                                                            ch.uniqueCode ==
+                                                            uniqueCode
+                                                    );
+
+                                                if (!chapter) {
+                                                    return {
+                                                        status: false,
+                                                        message: 'Chapter not found'
+                                                    };
+                                                }
+
+                                                const newCourseId =
+                                                    data.package;
+
+                                                const isCourseChanged =
+                                                    String(courseId) !==
+                                                    String(newCourseId);
+
+                                                let newImageName =
+                                                    chapter.imageName;  // Firebase URL (existing)
+
+                                                // New image URL passed in from route after Firebase upload
+                                                if (imageFile) {
+                                                    newImageName = imageFile;  // imageFile is already a Firebase URL in the new flow
+                                                }
+
+                                                const updatedChapter = {
+                                                    ...chapter,
+                                                    title: data.title || data.name,
+                                                    order: data.order !== undefined && data.order !== '' ? Number(data.order) : chapter.order,
+                                                    description:
+                                                        data.description,
+                                                    imageName:
+                                                        newImageName
+                                                };
+
+                                                // same course
+                                                if (!isCourseChanged) {
+
+                                                    await db.get()
+                                                        .collection(collection.COURSE_COLLECTION)
+                                                        .updateOne(
+                                                            {
+                                                                _id: new ObjectId(
+                                                                    courseId
+                                                                ),
+                                                                "chapters.uniqueCode":
+                                                                    uniqueCode
+                                                            },
+                                                            {
+                                                                $set: {
+                                                                    "chapters.$":
+                                                                        updatedChapter
+                                                                }
+                                                            }
+                                                        );
+
+                                                } else {
+                                                    const newCourse =
+                                                        await db.get()
+                                                            .collection(collection.COURSE_COLLECTION)
+                                                            .findOne({
+                                                                _id: new ObjectId(newCourseId)
+                                                            });
+
+                                                    if (!newCourse) {
+                                                        return {
+                                                            status: false,
+                                                            message: 'New course not found'
+                                                        };
+                                                    }
+
+                                                    // remove old
+                                                    await db.get()
+                                                        .collection(collection.COURSE_COLLECTION)
+                                                        .updateOne(
+                                                            {
+                                                                _id: new ObjectId(
+                                                                    courseId
+                                                                )
+                                                            },
+                                                            {
+                                                                $pull: {
+                                                                    chapters: {
+                                                                        uniqueCode
+                                                                    }
+                                                                }
+                                                            }
+                                                        );
+
+                                                    updatedChapter.package =
+                                                        newCourse.name;
+
+                                                    updatedChapter.courseId =
+                                                        newCourseId;
+
+                                                    await db.get()
+                                                        .collection(collection.COURSE_COLLECTION)
+                                                        .updateOne(
+                                                            {
+                                                                _id: new ObjectId(
+                                                                    newCourseId
+                                                                )
+                                                            },
+                                                            {
+                                                                $push: {
+                                                                    chapters:
+                                                                        updatedChapter
+                                                                }
+                                                            }
+                                                        );
+                                                }
+
+                                                // Delete old chapter image from Firebase when a new one was uploaded
+                                                if (imageFile && chapter.imageName) {
+                                                    try {
+                                                        const oldStoragePath = extractPathFromUrl(chapter.imageName);
+                                                        if (oldStoragePath) await deleteFromS3(oldStoragePath);
+                                                    } catch (e) {
+                                                        console.warn('⚠️ Could not delete old chapter image from Firebase:', e.message);
+                                                    }
+                                                }
+
+                                                return {
+                                                    status: true
+                                                };
+
+                                            } catch (err) {
+                                                console.error(
+                                                    'Update Error:',
+                                                    err.message
+                                                );
+
+                                                return {
+                                                    status: false,
+                                                    message: err.message
+                                                };
+                                            }
+                                        },
+                                            getChapter: async (courseId, uniqueCode) => {
+                                                if (!ObjectId.isValid(courseId)) return null;
+                                                let course = await db.get().collection(collection.COURSE_COLLECTION).findOne({
+                                                    _id: new ObjectId(courseId)
+                                                });
+
+                                                if (!course) return null;
+                                                let chapter = (course.chapters || []).find(ch => ch.uniqueCode == uniqueCode);
+
+                                                return decorateChapter(chapter);
+                                            },
+                                                getChaptersByCourseId: async (courseId) => {
+                                                    try {
+                                                        if (!ObjectId.isValid(courseId)) return [];
+
+                                                        let course = await db.get()
+                                                            .collection(collection.COURSE_COLLECTION)
+                                                            .findOne({ _id: new ObjectId(courseId) });
+
+                                                        if (!course) return [];
+
+                                                        // 🔥 sort chapters by order
+                                                        let chapters = (course.chapters || []).sort((a, b) => a.order - b.order);
+
+                                                        await Promise.all(chapters.map(decorateChapter));
+                                                        return chapters;
+
+                                                    } catch (err) {
+                                                        return [];
+                                                    }
+                                                },
+                                                    getCourseById: async (courseId) => {
+                                                        try {
+                                                            if (!ObjectId.isValid(courseId)) return null;
+                                                            let course = await db.get()
+                                                                .collection(collection.COURSE_COLLECTION)
+                                                                .findOne({ _id: new ObjectId(courseId) });
+
+                                                            return decorateCourse(course);
+
+                                                        } catch (err) {
+                                                            return null;
+                                                        }
+                                                    },
+
+
+                                                        getChapterByCode: (uniqueCode) => {
+                                                            return new Promise(async (resolve, reject) => {
+
+                                                                let course = await db.get()
+                                                                    .collection(collection.COURSE_COLLECTION)
+                                                                    .findOne({ "chapters.uniqueCode": uniqueCode });
+
+                                                                if (!course) {
+                                                                    return resolve(null);
+                                                                }
+
+                                                                let chapter = course.chapters.find(ch => ch.uniqueCode === uniqueCode);
+
+                                                                resolve(await decorateChapter(chapter));
+                                                            });
+                                                        },
+
+                                                            // ======================================
+                                                            // ADD EXERCISE
+                                                            // ======================================
+                                                            // fileUrl is the Firebase public URL for the exercise file
+                                                            addExercise: (data, fileUrl) => {
+                                                                return new Promise(async (resolve, reject) => {
+
+                                                                    try {
+                                                                        if (
+                                                                            !data.chapterId ||
+                                                                            !ObjectId.isValid(data.classId) ||
+                                                                            !String(data.title || '').trim() ||
+                                                                            !fileUrl
+                                                                        ) {
+                                                                            return resolve(false);
+                                                                        }
+
+                                                                        const exerciseObj = {
+                                                                            _id: new ObjectId(),
+                                                                            title: String(data.title).trim(),
+                                                                            file: fileUrl,   // Firebase URL
+                                                                            type: data.type
+                                                                        };
+
+                                                                        const result = await db.get()
+                                                                            .collection(collection.COURSE_COLLECTION)
+                                                                            .updateOne(
+                                                                                {
+                                                                                    "chapters.uniqueCode": data.chapterId,
+                                                                                    "chapters.classes._id": new ObjectId(data.classId)
+                                                                                },
+                                                                                {
+                                                                                    $push: {
+                                                                                        "chapters.$[chapter].classes.$[class].exercises":
+                                                                                            exerciseObj
+                                                                                    }
+                                                                                },
+                                                                                {
+                                                                                    arrayFilters: [
+                                                                                        {
+                                                                                            "chapter.uniqueCode":
+                                                                                                data.chapterId
+                                                                                        },
+                                                                                        {
+                                                                                            "class._id":
+                                                                                                new ObjectId(data.classId)
+                                                                                        }
+                                                                                    ]
+                                                                                }
+                                                                            );
+
+                                                                        resolve(result.modifiedCount > 0);
+
+                                                                    } catch (err) {
+
+                                                                        console.error(
+                                                                            'Add Exercise Error:',
+                                                                            err.message
+                                                                        );
+
+                                                                        reject(err);
+                                                                    }
+                                                                });
+                                                            },
+
+
+                                                                // ======================================
+                                                                // DELETE EXERCISE
+                                                                // ======================================
+                                                                deleteExercise: (
+                                                                    exerciseId,
+                                                                    chapterId,
+                                                                    classId
+                                                                ) => {
+                                                                    return new Promise(async (resolve, reject) => {
+
+                                                                        try {
+                                                                            if (!ObjectId.isValid(classId) || !ObjectId.isValid(exerciseId)) {
+                                                                                return resolve(false);
+                                                                            }
+
+                                                                            const course =
+                                                                                await db.get()
+                                                                                    .collection(collection.COURSE_COLLECTION)
+                                                                                    .findOne({
+                                                                                        "chapters.uniqueCode":
+                                                                                            chapterId
+                                                                                    });
+
+                                                                            if (!course) {
+                                                                                return resolve(false);
+                                                                            }
+
+                                                                            const chapter =
+                                                                                course.chapters.find(
+                                                                                    ch =>
+                                                                                        ch.uniqueCode ===
+                                                                                        chapterId
+                                                                                );
+
+                                                                            if (!chapter) {
+                                                                                return resolve(false);
+                                                                            }
+
+                                                                            const classData =
+                                                                                (chapter.classes || []).find(
+                                                                                    cl =>
+                                                                                        String(cl._id) ===
+                                                                                        String(classId)
+                                                                                );
+
+                                                                            if (!classData) {
+                                                                                return resolve(false);
+                                                                            }
+
+                                                                            const exercise =
+                                                                                (classData.exercises || []).find(
+                                                                                    ex =>
+                                                                                        String(ex._id) ===
+                                                                                        String(exerciseId)
+                                                                                );
+
+                                                                            // Delete exercise file from Firebase
+                                                                            if (exercise && exercise.file) {
+                                                                                try {
+                                                                                    const storagePath = extractPathFromUrl(exercise.file);
+                                                                                    if (storagePath) await deleteFromS3(storagePath);
+                                                                                } catch (e) {
+                                                                                    console.warn('⚠️ Could not delete exercise file from Firebase:', e.message);
+                                                                                }
+                                                                            }
+
+                                                                            // remove from DB
+                                                                            await db.get()
+                                                                                .collection(collection.COURSE_COLLECTION)
+                                                                                .updateOne(
+                                                                                    {
+                                                                                        "chapters.uniqueCode": chapterId,
+                                                                                        "chapters.classes._id": new ObjectId(classId)
+                                                                                    },
+                                                                                    {
+                                                                                        $pull: {
+                                                                                            "chapters.$[chapter].classes.$[class].exercises": {
+                                                                                                _id:
+                                                                                                    new ObjectId(
+                                                                                                        exerciseId
+                                                                                                    )
+                                                                                            }
+                                                                                        }
+                                                                                    },
+                                                                                    {
+                                                                                        arrayFilters: [
+                                                                                            {
+                                                                                                "chapter.uniqueCode":
+                                                                                                    chapterId
+                                                                                            },
+                                                                                            {
+                                                                                                "class._id":
+                                                                                                    new ObjectId(classId)
+                                                                                            }
+                                                                                        ]
+                                                                                    }
+                                                                                );
+
+                                                                            resolve(true);
+
+                                                                        } catch (err) {
+
+                                                                            console.error(
+                                                                                'Delete Exercise Error:',
+                                                                                err.message
+                                                                            );
+
+                                                                            reject(err);
+                                                                        }
+                                                                    });
+                                                                },
+
+
+                                                                    // ======================================
+                                                                    // GET SINGLE EXERCISE
+                                                                    // ======================================
+                                                                    getExercise: (
+                                                                        exerciseId,
+                                                                        chapterId,
+                                                                        classId
+                                                                    ) => {
+                                                                        return new Promise(async (resolve, reject) => {
+
+                                                                            try {
+                                                                                if (!ObjectId.isValid(classId) || !ObjectId.isValid(exerciseId)) {
+                                                                                    return resolve(null);
+                                                                                }
+
+                                                                                const course =
+                                                                                    await db.get()
+                                                                                        .collection(collection.COURSE_COLLECTION)
+                                                                                        .findOne({
+                                                                                            "chapters.uniqueCode":
+                                                                                                chapterId
+                                                                                        });
+
+                                                                                if (!course) return resolve(null);
+
+                                                                                const chapter =
+                                                                                    (course.chapters || []).find(
+                                                                                        ch =>
+                                                                                            ch.uniqueCode ===
+                                                                                            chapterId
+                                                                                    );
+
+                                                                                if (!chapter) return resolve(null);
+
+                                                                                const classData =
+                                                                                    (chapter.classes || []).find(
+                                                                                        cl =>
+                                                                                            String(cl._id) ===
+                                                                                            String(classId)
+                                                                                    );
+
+                                                                                if (!classData) return resolve(null);
+
+                                                                                const exercise =
+                                                                                    (classData.exercises || []).find(
+                                                                                        ex =>
+                                                                                            String(ex._id) ===
+                                                                                            String(exerciseId)
+                                                                                    );
+
+                                                                                if (!exercise) return resolve(null);
+
+                                                                                resolve({
+                                                                                    exercise: await decorateExercise(exercise)
+                                                                                });
+
+                                                                            } catch (err) {
+
+                                                                                console.error(
+                                                                                    'Get Exercise Error:',
+                                                                                    err.message
+                                                                                );
+
+                                                                                reject(err);
+                                                                            }
+                                                                        });
+                                                                    },
+
+
+                                                                        // ======================================
+                                                                        // UPDATE EXERCISE
+                                                                        // ======================================
+                                                                        updateExercise: async (
+                                                                            data,
+                                                                            file
+                                                                        ) => {
+                                                                            try {
+                                                                                if (
+                                                                                    !data.chapterId ||
+                                                                                    !ObjectId.isValid(data.classId) ||
+                                                                                    !ObjectId.isValid(data.exerciseId) ||
+                                                                                    !String(data.title || '').trim()
+                                                                                ) {
+                                                                                    return false;
+                                                                                }
+
+                                                                                const course =
+                                                                                    await db.get()
+                                                                                        .collection(collection.COURSE_COLLECTION)
+                                                                                        .findOne({
+                                                                                            "chapters.uniqueCode":
+                                                                                                data.chapterId
+                                                                                        });
+
+                                                                                if (!course) return false;
+
+                                                                                const chapter =
+                                                                                    (course.chapters || []).find(
+                                                                                        ch =>
+                                                                                            ch.uniqueCode ===
+                                                                                            data.chapterId
+                                                                                    );
+
+                                                                                if (!chapter) return false;
+
+                                                                                const classData =
+                                                                                    (chapter.classes || []).find(
+                                                                                        cl =>
+                                                                                            String(cl._id) ===
+                                                                                            String(data.classId)
+                                                                                    );
+
+                                                                                if (!classData) return false;
+
+                                                                                const exercise =
+                                                                                    (classData.exercises || []).find(
+                                                                                        ex =>
+                                                                                            String(ex._id) ===
+                                                                                            String(data.exerciseId)
+                                                                                    );
+
+                                                                                if (!exercise) return false;
+
+                                                                                let newFileName =
+                                                                                    exercise.file;   // existing Firebase URL
+
+                                                                                let newType =
+                                                                                    exercise.type;
+
+                                                                                // new file uploaded: file = { newUrl, ext } passed from route
+                                                                                if (file) {
+                                                                                    const ext = file.ext;
+
+                                                                                    if (ext === 'pdf') newType = 'pdf';
+                                                                                    else if (ext === 'xls' || ext === 'xlsx') newType = 'excel';
+                                                                                    else if (ext === 'dwg') newType = 'autocad';
+                                                                                    else if (ext === 'zip') newType = 'zip';
+
+                                                                                    // Delete old exercise file from Firebase
+                                                                                    try {
+                                                                                        const oldStoragePath = extractPathFromUrl(exercise.file);
+                                                                                        if (oldStoragePath) await deleteFromS3(oldStoragePath);
+                                                                                    } catch (e) {
+                                                                                        console.warn('⚠️ Could not delete old exercise from Firebase:', e.message);
+                                                                                    }
+
+                                                                                    newFileName = file.newUrl;  // new Firebase URL
+                                                                                }
+
+                                                                                const result = await db.get()
+                                                                                    .collection(collection.COURSE_COLLECTION)
+                                                                                    .updateOne(
+                                                                                        {
+                                                                                            "chapters.uniqueCode": data.chapterId,
+                                                                                            "chapters.classes._id": new ObjectId(data.classId)
+                                                                                        },
+                                                                                        {
+                                                                                            $set: {
+                                                                                                "chapters.$[chapter].classes.$[class].exercises.$[exercise].title":
+                                                                                                    data.title,
+
+                                                                                                "chapters.$[chapter].classes.$[class].exercises.$[exercise].file":
+                                                                                                    newFileName,
+
+                                                                                                "chapters.$[chapter].classes.$[class].exercises.$[exercise].type":
+                                                                                                    newType
+                                                                                            }
+                                                                                        },
+                                                                                        {
+                                                                                            arrayFilters: [
+                                                                                                {
+                                                                                                    "chapter.uniqueCode":
+                                                                                                        data.chapterId
+                                                                                                },
+                                                                                                {
+                                                                                                    "class._id":
+                                                                                                        new ObjectId(data.classId)
+                                                                                                },
+                                                                                                {
+                                                                                                    "exercise._id":
+                                                                                                        new ObjectId(data.exerciseId)
+                                                                                                }
+                                                                                            ]
+                                                                                        }
+                                                                                    );
+
+                                                                                return result.modifiedCount > 0;
+
+                                                                            } catch (err) {
+
+                                                                                console.error(
+                                                                                    'Update Exercise Error:',
+                                                                                    err.message
+                                                                                );
+
+                                                                                return false;
+                                                                            }
+                                                                        },
+
+
+                                                                            // ======================================
+                                                                            // GET CLASS EXERCISES
+                                                                            // ======================================
+                                                                            getClassExercises: (
+                                                                                chapterId,
+                                                                                classId
+                                                                            ) => {
+                                                                                return new Promise(async (resolve, reject) => {
+
+                                                                                    try {
+                                                                                        if (!ObjectId.isValid(classId)) {
+                                                                                            return resolve(null);
+                                                                                        }
+
+                                                                                        const course =
+                                                                                            await db.get()
+                                                                                                .collection(collection.COURSE_COLLECTION)
+                                                                                                .findOne({
+                                                                                                    "chapters.uniqueCode":
+                                                                                                        chapterId
+                                                                                                });
+
+                                                                                        if (!course) {
+                                                                                            return resolve(null);
+                                                                                        }
+
+                                                                                        const chapter =
+                                                                                            course.chapters.find(
+                                                                                                ch =>
+                                                                                                    ch.uniqueCode ===
+                                                                                                    chapterId
+                                                                                            );
+
+                                                                                        if (!chapter) {
+                                                                                            return resolve(null);
+                                                                                        }
+
+                                                                                        const classData =
+                                                                                            (chapter.classes || []).find(
+                                                                                                cl =>
+                                                                                                    String(cl._id) ===
+                                                                                                    String(classId)
+                                                                                            );
+
+                                                                                        if (!classData) {
+                                                                                            return resolve(null);
+                                                                                        }
+
+                                                                                        if (!classData.exercises) {
+                                                                                            classData.exercises = [];
+                                                                                        }
+
+                                                                                        await decorateChapter(chapter);
+                                                                                        await decorateClass(classData);
+
+                                                                                        resolve({
+                                                                                            chapter,
+                                                                                            classData
+                                                                                        });
+
+                                                                                    } catch (err) {
+
+                                                                                        console.error(
+                                                                                            'Get Class Exercises Error:',
+                                                                                            err.message
+                                                                                        );
+
+                                                                                        reject(err);
+                                                                                    }
+                                                                                });
+                                                                            },
+                                                                                addClass: (data) => {
+                                                                                    return new Promise(async (resolve, reject) => {
+
+                                                                                        let classObj = {
+                                                                                            _id: new ObjectId(),
+                                                                                            title: data.title,
+                                                                                            videoId: data.videoId
+                                                                                        };
+
+                                                                                        await db.get().collection(collection.COURSE_COLLECTION).updateOne(
+                                                                                            { "chapters.uniqueCode": data.chapterId },
+                                                                                            {
+                                                                                                $push: {
+                                                                                                    "chapters.$.classes": classObj
+                                                                                                }
+                                                                                            }
+                                                                                        );
+
+                                                                                        resolve();
+                                                                                    });
+                                                                                },
+                                                                                    // =================================
+                                                                                    // GET COURSE STUDENTS
+                                                                                    // =================================
+                                                                                    getCourseStudents: async (courseId, options = {}) => {
+                                                                                        try {
+                                                                                            const opts = options && typeof options === 'object' ? options : {};
+                                                                                            const paginated = hasPaginationParams(opts);
+
+                                                                                            if (!ObjectId.isValid(courseId)) {
+                                                                                                return paginated
+                                                                                                    ? { students: [], courseName: '', pagination: buildPaginationMeta(1, normalizePagination(opts).limit, 0) }
+                                                                                                    : { students: [], courseName: '' };
+                                                                                            }
+
+                                                                                            const query = { "course.courseId": String(courseId) };
+                                                                                            const projection = {
+                                                                                                Password: 0,
+                                                                                                password: 0,
+                                                                                                otp: 0,
+                                                                                                otpHash: 0,
+                                                                                                otpExpires: 0,
+                                                                                                tokens: 0,
+                                                                                                refreshToken: 0,
+                                                                                                accessToken: 0,
+                                                                                                passwordResetToken: 0,
+                                                                                                passwordResetExpires: 0
+                                                                                            };
+
+                                                                                            const coursesCol = db.get().collection(collection.COURSE_COLLECTION);
+                                                                                            const studentsCol = db.get().collection(collection.STUDENTS_COLLECTION);
+
+                                                                                            let course;
+                                                                                            let students;
+                                                                                            let pagination = null;
+
+                                                                                            if (paginated) {
+                                                                                                const { page, limit, skip } = normalizePagination(opts);
+                                                                                                const [courseDoc, docs, total] = await Promise.all([
+                                                                                                    coursesCol.findOne({ _id: new ObjectId(courseId) }, { projection: { name: 1 } }),
+                                                                                                    studentsCol.find(query, { projection }).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+                                                                                                    studentsCol.countDocuments(query),
+                                                                                                ]);
+                                                                                                course = courseDoc;
+                                                                                                students = docs;
+                                                                                                pagination = buildPaginationMeta(page, limit, total);
+                                                                                            } else {
+                                                                                                const [courseDoc, docs] = await Promise.all([
+                                                                                                    coursesCol.findOne({ _id: new ObjectId(courseId) }, { projection: { name: 1 } }),
+                                                                                                    studentsCol.find(query, { projection }).sort({ createdAt: -1 }).limit(MAX_UNPAGINATED_LIMIT).toArray(),
+                                                                                                ]);
+                                                                                                course = courseDoc;
+                                                                                                students = docs;
+                                                                                            }
+
+                                                                                            await Promise.all(students.map(student => decorateProfileImage(student, 'image')));
+
+                                                                                            return paginated
+                                                                                                ? { students, courseName: course?.name || '', pagination }
+                                                                                                : { students, courseName: course?.name || '' };
+
+                                                                                        } catch (err) {
+                                                                                            console.error(
+                                                                                                'getCourseStudents Error:',
+                                                                                                err.message
+                                                                                            );
+                                                                                            throw err;
+                                                                                        }
+                                                                                    },
+                                                                                        updateChaptersOrder: async (courseId, uniqueCodes) => {
+                                                                                            try {
+                                                                                                if (!ObjectId.isValid(courseId)) throw new Error('Invalid course ID');
+                                                                                                const course = await db.get().collection(collection.COURSE_COLLECTION).findOne({
+                                                                                                    _id: new ObjectId(courseId)
+                                                                                                });
+                                                                                                if (!course) throw new Error('Course not found');
+
+                                                                                                const chapterMap = {};
+                                                                                                (course.chapters || []).forEach(ch => {
+                                                                                                    chapterMap[ch.uniqueCode] = ch;
+                                                                                                });
+
+                                                                                                const newChapters = [];
+                                                                                                uniqueCodes.forEach((code, idx) => {
+                                                                                                    if (chapterMap[code]) {
+                                                                                                        const ch = chapterMap[code];
+                                                                                                        ch.order = idx + 1;
+                                                                                                        newChapters.push(ch);
+                                                                                                    }
+                                                                                                });
+
+                                                                                                // fallback for missing codes
+                                                                                                (course.chapters || []).forEach(ch => {
+                                                                                                    if (!uniqueCodes.includes(String(ch.uniqueCode))) {
+                                                                                                        ch.order = newChapters.length + 1;
+                                                                                                        newChapters.push(ch);
+                                                                                                    }
+                                                                                                });
+
+                                                                                                await db.get().collection(collection.COURSE_COLLECTION).updateOne(
+                                                                                                    { _id: new ObjectId(courseId) },
+                                                                                                    { $set: { chapters: newChapters } }
+                                                                                                );
+                                                                                                return true;
+                                                                                            } catch (err) {
+                                                                                                console.error('updateChaptersOrder Error:', err.message);
+                                                                                                throw err;
+                                                                                            }
+                                                                                        }
                     }
-                );
-
-            return result.modifiedCount > 0;
-
-        } catch (err) {
-
-            console.error(
-                'Update Exercise Error:',
-                err.message
-            );
-
-            return false;
-        }
-    },
-
-
-    // ======================================
-    // GET CLASS EXERCISES
-    // ======================================
-    getClassExercises: (
-        chapterId,
-        classId
-    ) => {
-        return new Promise(async (resolve, reject) => {
-
-            try {
-                if (!ObjectId.isValid(classId)) {
-                    return resolve(null);
-                }
-
-                const course =
-                    await db.get()
-                        .collection(collection.COURSE_COLLECTION)
-                        .findOne({
-                            "chapters.uniqueCode":
-                                chapterId
-                        });
-
-                if (!course) {
-                    return resolve(null);
-                }
-
-                const chapter =
-                    course.chapters.find(
-                        ch =>
-                            ch.uniqueCode ===
-                            chapterId
-                    );
-
-                if (!chapter) {
-                    return resolve(null);
-                }
-
-                const classData =
-                    (chapter.classes || []).find(
-                        cl =>
-                            String(cl._id) ===
-                            String(classId)
-                    );
-
-                if (!classData) {
-                    return resolve(null);
-                }
-
-                if (!classData.exercises) {
-                    classData.exercises = [];
-                }
-
-                await decorateChapter(chapter);
-                await decorateClass(classData);
-
-                resolve({
-                    chapter,
-                    classData
-                });
-
-            } catch (err) {
-
-                console.error(
-                    'Get Class Exercises Error:',
-                    err.message
-                );
-
-                reject(err);
-            }
-        });
-    },
-    addClass: (data) => {
-        return new Promise(async (resolve, reject) => {
-
-            let classObj = {
-                _id: new ObjectId(),
-                title: data.title,
-                videoId: data.videoId
-            };
-
-            await db.get().collection(collection.COURSE_COLLECTION).updateOne(
-                { "chapters.uniqueCode": data.chapterId },
-                {
-                    $push: {
-                        "chapters.$.classes": classObj
-                    }
-                }
-            );
-
-            resolve();
-        });
-    },
-    // =================================
-    // GET COURSE STUDENTS
-    // =================================
-                getCourseStudents: async (courseId, options = {}) => {
-                    try {
-                        const opts = options && typeof options === 'object' ? options : {};
-                        const paginated = hasPaginationParams(opts);
-
-                        if (!ObjectId.isValid(courseId)) {
-                            return paginated
-                                ? { students: [], courseName: '', pagination: buildPaginationMeta(1, normalizePagination(opts).limit, 0) }
-                                : { students: [], courseName: '' };
-                        }
-
-                        const query = { "course.courseId": String(courseId) };
-                        const projection = {
-                            Password: 0,
-                            password: 0,
-                            otp: 0,
-                            otpHash: 0,
-                            otpExpires: 0,
-                            tokens: 0,
-                            refreshToken: 0,
-                            accessToken: 0,
-                            passwordResetToken: 0,
-                            passwordResetExpires: 0
-                        };
-
-                        const coursesCol = db.get().collection(collection.COURSE_COLLECTION);
-                        const studentsCol = db.get().collection(collection.STUDENTS_COLLECTION);
-
-                        let course;
-                        let students;
-                        let pagination = null;
-
-                        if (paginated) {
-                            const { page, limit, skip } = normalizePagination(opts);
-                            const [courseDoc, docs, total] = await Promise.all([
-                                coursesCol.findOne({ _id: new ObjectId(courseId) }, { projection: { name: 1 } }),
-                                studentsCol.find(query, { projection }).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
-                                studentsCol.countDocuments(query),
-                            ]);
-                            course = courseDoc;
-                            students = docs;
-                            pagination = buildPaginationMeta(page, limit, total);
-                        } else {
-                            const [courseDoc, docs] = await Promise.all([
-                                coursesCol.findOne({ _id: new ObjectId(courseId) }, { projection: { name: 1 } }),
-                                studentsCol.find(query, { projection }).sort({ createdAt: -1 }).limit(MAX_UNPAGINATED_LIMIT).toArray(),
-                            ]);
-                            course = courseDoc;
-                            students = docs;
-                        }
-
-        await Promise.all(students.map(student => decorateProfileImage(student, 'image')));
-
-        return paginated
-            ? { students, courseName: course?.name || '', pagination }
-            : { students, courseName: course?.name || '' };
-
-    } catch(err) {
-        console.error(
-            'getCourseStudents Error:',
-            err.message
-        );
-        throw err;
-    }
-},
-    updateChaptersOrder: async (courseId, uniqueCodes) => {
-        try {
-            if (!ObjectId.isValid(courseId)) throw new Error('Invalid course ID');
-            const course = await db.get().collection(collection.COURSE_COLLECTION).findOne({
-                _id: new ObjectId(courseId)
-            });
-            if (!course) throw new Error('Course not found');
-
-            const chapterMap = {};
-            (course.chapters || []).forEach(ch => {
-                chapterMap[ch.uniqueCode] = ch;
-            });
-
-            const newChapters = [];
-            uniqueCodes.forEach((code, idx) => {
-                if (chapterMap[code]) {
-                    const ch = chapterMap[code];
-                    ch.order = idx + 1;
-                    newChapters.push(ch);
-                }
-            });
-
-            // fallback for missing codes
-            (course.chapters || []).forEach(ch => {
-                if (!uniqueCodes.includes(String(ch.uniqueCode))) {
-                    ch.order = newChapters.length + 1;
-                    newChapters.push(ch);
-                }
-            });
-
-            await db.get().collection(collection.COURSE_COLLECTION).updateOne(
-                { _id: new ObjectId(courseId) },
-                { $set: { chapters: newChapters } }
-            );
-            return true;
-        } catch (err) {
-            console.error('updateChaptersOrder Error:', err.message);
-            throw err;
-        }
-    }
-}

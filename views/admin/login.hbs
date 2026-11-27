@@ -19,14 +19,14 @@
     <div class="zn-brand">
       <div class="zn-brand-icon">
         <img src="/images/logo.png" alt="Zeitnah Logo"
-             onerror="this.style.display='none';document.getElementById('bfallback').style.display='flex';" />
+          onerror="this.style.display='none';document.getElementById('bfallback').style.display='flex';" />
         <span id="bfallback" style="display:none;align-items:center;justify-content:center;width:100%;height:100%;">
           <i class="fa-solid fa-shield-halved" style="font-size:26px;color:#27ef9f;"></i>
         </span>
       </div>
       <div class="zn-brand-text">
         <h1>ZEITNAH</h1>
-        <small>Admin Portal</small>
+        <small id="znBrandSub">{{portalBrandSubtitle}}</small>
       </div>
     </div>
 
@@ -34,7 +34,7 @@
     {{#unless otpPending}}
     <div class="zn-form-section">
       <h2 class="zn-form-title">Welcome back</h2>
-      <p class="zn-form-sub">Sign in to access the admin dashboard</p>
+      <p class="zn-form-sub" id="znFormSub">{{portalFormSubtitle}}</p>
 
       {{#if loginErr}}
       <div class="zn-alert zn-alert-error">
@@ -44,19 +44,33 @@
       {{/if}}
 
       <form action="/login" method="POST" id="znLoginForm" autocomplete="off" novalidate>
+        <input type="hidden" name="_csrf" value="{{csrfToken}}" />
+        <input type="hidden" name="portal" id="znPortalInput" value="{{selectedPortal}}" />
+
+        <div class="zn-portal-switch" role="tablist" aria-label="Select portal">
+          <button type="button" class="zn-portal-tab {{#if isPortalAuto}}active{{/if}}" data-portal="auto" role="tab"
+            aria-selected="{{#if isPortalAuto}}true{{else}}false{{/if}}">
+            <i class="fa-solid fa-layer-group"></i> All
+          </button>
+          <button type="button" class="zn-portal-tab {{#if isPortalAdmin}}active{{/if}}" data-portal="admin" role="tab"
+            aria-selected="{{#if isPortalAdmin}}true{{else}}false{{/if}}">
+            <i class="fa-solid fa-shield-halved"></i> Admin
+          </button>
+          <button type="button" class="zn-portal-tab {{#if isPortalTeacher}}active{{/if}}" data-portal="teacher"
+            role="tab" aria-selected="{{#if isPortalTeacher}}true{{else}}false{{/if}}">
+            <i class="fa-solid fa-chalkboard-user"></i> Teacher
+          </button>
+          <button type="button" class="zn-portal-tab {{#if isPortalFinance}}active{{/if}}" data-portal="finance"
+            role="tab" aria-selected="{{#if isPortalFinance}}true{{else}}false{{/if}}">
+            <i class="fa-solid fa-coins"></i> Finance
+          </button>
+        </div>
 
         <div class="zn-field">
           <label for="znEmail">Email Address</label>
           <div class="zn-input-wrap">
             <i class="fa-regular fa-envelope"></i>
-            <input
-              type="email"
-              id="znEmail"
-              name="Email"
-              placeholder="admin@zeitnah.com"
-              autocomplete="email"
-              required
-            />
+              placeholder="{{portalEmailPlaceholder}}" autocomplete="email" required />
           </div>
         </div>
 
@@ -64,14 +78,8 @@
           <label for="znPassword">Password</label>
           <div class="zn-input-wrap">
             <i class="fa-solid fa-lock"></i>
-            <input
-              type="password"
-              id="znPassword"
-              name="Password"
-              placeholder="Enter your password"
-              autocomplete="current-password"
-              required
-            />
+            <input type="password" id="znPassword" name="Password" placeholder="Enter your password"
+              autocomplete="current-password" required />
             <button type="button" class="zn-eye" onclick="znTogglePwd()" aria-label="Toggle password">
               <i class="fa-regular fa-eye" id="znEyeIcon"></i>
             </button>
@@ -119,18 +127,8 @@
           <label for="znOtpInput">6-Digit OTP</label>
           <div class="zn-input-wrap">
             <i class="fa-solid fa-key"></i>
-            <input
-              type="text"
-              id="znOtpInput"
-              name="otp"
-              placeholder="000000"
-              maxlength="6"
-              inputmode="numeric"
-              pattern="[0-9]{6}"
-              autocomplete="one-time-code"
-              class="zn-otp-input"
-              required
-            />
+            <input type="text" id="znOtpInput" name="otp" placeholder="000000" maxlength="6" inputmode="numeric"
+              pattern="[0-9]{6}" autocomplete="one-time-code" class="zn-otp-input" required />
           </div>
         </div>
 
@@ -166,371 +164,510 @@
 </div><!-- /wrapper -->
 
 <style>
-/* ─── reset body for login ─────────────────── */
-body {
-  background: #080c14 !important;
-  overflow-x: hidden;
-}
+  /* ─── reset body for login ─────────────────── */
+  body {
+    background: #080c14 !important;
+    overflow-x: hidden;
+  }
 
-/* ─── BG blobs ─────────────────────────────── */
-.zn-login-bg {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 20% 20%, #0d2137 0%, #080c14 60%);
-}
+  /* ─── BG blobs ─────────────────────────────── */
+  .zn-login-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 20% 20%, #0d2137 0%, #080c14 60%);
+  }
 
-.blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.35;
-  animation: znFloat 8s ease-in-out infinite;
-}
+  .blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.35;
+    animation: znFloat 8s ease-in-out infinite;
+  }
 
-.blob-1 {
-  width: 500px; height: 500px;
-  background: radial-gradient(circle, #1a6b9a, transparent);
-  top: -100px; left: -100px;
-  animation-delay: 0s;
-}
+  .blob-1 {
+    width: 500px;
+    height: 500px;
+    background: radial-gradient(circle, #1a6b9a, transparent);
+    top: -100px;
+    left: -100px;
+    animation-delay: 0s;
+  }
 
-.blob-2 {
-  width: 380px; height: 380px;
-  background: radial-gradient(circle, #0d4a6e, transparent);
-  bottom: -80px; right: -60px;
-  animation-delay: 3s;
-}
+  .blob-2 {
+    width: 380px;
+    height: 380px;
+    background: radial-gradient(circle, #0d4a6e, transparent);
+    bottom: -80px;
+    right: -60px;
+    animation-delay: 3s;
+  }
 
-.blob-3 {
-  width: 250px; height: 250px;
-  background: radial-gradient(circle, rgba(39,239,159,0.35), transparent);
-  top: 50%; left: 60%;
-  animation-delay: 5s;
-}
+  .blob-3 {
+    width: 250px;
+    height: 250px;
+    background: radial-gradient(circle, rgba(39, 239, 159, 0.35), transparent);
+    top: 50%;
+    left: 60%;
+    animation-delay: 5s;
+  }
 
-@keyframes znFloat {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50%       { transform: translateY(-30px) scale(1.05); }
-}
+  @keyframes znFloat {
 
-/* ─── WRAPPER ──────────────────────────────── */
-.zn-login-wrapper {
-  position: relative;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  padding: 24px 16px;
-  /* override layout's margin-left (sidebar) */
-  margin-left: 0 !important;
-}
+    0%,
+    100% {
+      transform: translateY(0) scale(1);
+    }
 
-/* ─── CARD ─────────────────────────────────── */
-.zn-login-card {
-  width: 100%;
-  max-width: 456px;
-  background: rgba(255,255,255,0.04);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 28px;
-  padding: 44px 40px 36px;
-  box-shadow:
-    0 40px 80px rgba(0,0,0,0.55),
-    inset 0 1px 0 rgba(255,255,255,0.06);
-  animation: znCardIn 0.5s cubic-bezier(0.34,1.56,0.64,1) both;
-}
+    50% {
+      transform: translateY(-30px) scale(1.05);
+    }
+  }
 
-@keyframes znCardIn {
-  from { opacity: 0; transform: translateY(32px) scale(0.96); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
-}
+  /* ─── WRAPPER ──────────────────────────────── */
+  .zn-login-wrapper {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px 16px;
+    /* override layout's margin-left (sidebar) */
+    margin-left: 0 !important;
+  }
 
-/* ─── BRAND ─────────────────────────────────── */
-.zn-brand {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 36px;
-}
+  /* ─── CARD ─────────────────────────────────── */
+  .zn-login-card {
+    width: 100%;
+    max-width: 456px;
+    background: rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 28px;
+    padding: 44px 40px 36px;
+    box-shadow:
+      0 40px 80px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    animation: znCardIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
 
-.zn-brand-icon {
-  width: 58px;
-  height: 58px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #12496b, #1a6b9a);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  flex-shrink: 0;
-  box-shadow: 0 12px 30px rgba(13,184,222,0.25);
-}
+  @keyframes znCardIn {
+    from {
+      opacity: 0;
+      transform: translateY(32px) scale(0.96);
+    }
 
-.zn-brand-icon img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  padding: 8px;
-}
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
 
-.zn-brand-text h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  background: linear-gradient(135deg, #ffffff, #a0c8e0);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
+  /* ─── BRAND ─────────────────────────────────── */
+  .zn-brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 36px;
+  }
 
-.zn-brand-text small {
-  font-size: 12px;
-  color: rgba(255,255,255,0.42);
-  font-weight: 500;
-}
+  .zn-brand-icon {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #12496b, #1a6b9a);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 12px 30px rgba(13, 184, 222, 0.25);
+  }
 
-/* ─── FORM SECTION ──────────────────────────── */
-.zn-form-section { animation: znFadeUp 0.35s ease both; }
+  .zn-brand-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 8px;
+  }
 
-@keyframes znFadeUp {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
+  .zn-brand-text h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    background: linear-gradient(135deg, #ffffff, #a0c8e0);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
 
-.zn-form-title {
-  font-size: 24px;
-  font-weight: 700;
-  color: #fff;
-  margin: 0 0 6px;
-}
+  .zn-brand-text small {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.42);
+    font-weight: 500;
+  }
 
-.zn-form-sub {
-  font-size: 14px;
-  color: rgba(255,255,255,0.42);
-  margin: 0 0 26px;
-  line-height: 1.6;
-}
+  /* ─── FORM SECTION ──────────────────────────── */
+  .zn-form-section {
+    animation: znFadeUp 0.35s ease both;
+  }
 
-/* ─── ALERTS ─────────────────────────────────── */
-.zn-alert {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 13px 16px;
-  border-radius: 12px;
-  font-size: 13.5px;
-  font-weight: 500;
-  margin-bottom: 22px;
-}
+  @keyframes znFadeUp {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
 
-.zn-alert-error {
-  background: rgba(239,68,68,0.12);
-  border: 1px solid rgba(239,68,68,0.3);
-  color: #fca5a5;
-}
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 
-.zn-alert-success {
-  background: rgba(39,239,159,0.1);
-  border: 1px solid rgba(39,239,159,0.25);
-  color: #6ee7b7;
-}
+  .zn-form-title {
+    font-size: 24px;
+    font-weight: 700;
+    color: #fff;
+    margin: 0 0 6px;
+  }
 
-/* ─── FIELDS ─────────────────────────────────── */
-.zn-field { margin-bottom: 20px; }
+  .zn-form-sub {
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.42);
+    margin: 0 0 26px;
+    line-height: 1.6;
+  }
 
-.zn-field label {
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  color: rgba(255,255,255,0.45);
-  margin-bottom: 8px;
-}
+  /* ─── ALERTS ─────────────────────────────────── */
+  .zn-alert {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 16px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    font-weight: 500;
+    margin-bottom: 22px;
+  }
 
-.zn-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
+  .zn-alert-error {
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
+  }
 
-.zn-input-wrap > i:first-child {
-  position: absolute;
-  left: 16px;
-  color: rgba(255,255,255,0.28);
-  font-size: 15px;
-  pointer-events: none;
-}
+  .zn-alert-success {
+    background: rgba(39, 239, 159, 0.1);
+    border: 1px solid rgba(39, 239, 159, 0.25);
+    color: #6ee7b7;
+  }
 
-.zn-input-wrap input {
-  width: 100%;
-  height: 52px;
-  padding: 0 48px 0 46px;
-  border-radius: 14px;
-  border: 1px solid rgba(255,255,255,0.1) !important;
-  background: rgba(255,255,255,0.05) !important;
-  color: #fff !important;
-  font-size: 15px;
-  font-family: 'Inter', sans-serif;
-  outline: none;
-  box-shadow: none !important;
-  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
-}
+  /* ─── PORTAL SELECTOR ────────────────────────── */
+  .zn-portal-switch {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 5px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 20px;
+  }
 
-.zn-input-wrap input::placeholder { color: rgba(255,255,255,0.2); }
+  .zn-portal-tab {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.55);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 9px 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+  }
 
-.zn-input-wrap input:focus {
-  border-color: rgba(13,184,222,0.55) !important;
-  background: rgba(13,184,222,0.07) !important;
-  box-shadow: 0 0 0 4px rgba(13,184,222,0.12) !important;
-}
+  .zn-portal-tab:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.05);
+  }
 
-.zn-eye {
-  position: absolute;
-  right: 14px;
-  background: none;
-  border: none;
-  color: rgba(255,255,255,0.3);
-  font-size: 15px;
-  cursor: pointer;
-  padding: 4px;
-  transition: color 0.2s;
-}
-.zn-eye:hover { color: rgba(255,255,255,0.7); }
+  .zn-portal-tab.active {
+    color: #fff;
+    background: linear-gradient(135deg, rgba(13, 184, 222, 0.22), rgba(0, 119, 204, 0.24));
+    border-color: rgba(13, 184, 222, 0.45);
+    box-shadow: 0 4px 14px rgba(13, 184, 222, 0.16);
+  }
 
-/* OTP field */
-.zn-otp-input {
-  font-size: 24px !important;
-  letter-spacing: 10px !important;
-  font-weight: 700 !important;
-  text-align: center;
-  padding: 0 16px !important;
-}
+  .zn-portal-tab.active i {
+    color: #0DB8DE;
+  }
 
-/* ─── PRIMARY BUTTON ─────────────────────────── */
-.zn-btn-primary {
-  width: 100%;
-  height: 52px;
-  border-radius: 14px;
-  border: none;
-  background: linear-gradient(135deg, #0d8fa8, #0DB8DE);
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  font-family: 'Inter', sans-serif;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 28px;
-  transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
-  box-shadow: 0 12px 30px rgba(13,184,222,0.3);
-}
+  /* ─── FIELDS ─────────────────────────────────── */
+  .zn-field {
+    margin-bottom: 20px;
+  }
 
-.zn-btn-primary:hover {
-  opacity: 0.92;
-  transform: translateY(-1px);
-  box-shadow: 0 16px 35px rgba(13,184,222,0.42);
-}
+  .zn-field label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.45);
+    margin-bottom: 8px;
+  }
 
-.zn-btn-primary:active { transform: scale(0.98); }
+  .zn-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
 
-/* ─── OTP ACTIONS ────────────────────────────── */
-.zn-otp-icon {
-  font-size: 38px;
-  margin-bottom: 14px;
-  background: linear-gradient(135deg, #27ef9f, #0DB8DE);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
+  .zn-input-wrap>i:first-child {
+    position: absolute;
+    left: 16px;
+    color: rgba(255, 255, 255, 0.28);
+    font-size: 15px;
+    pointer-events: none;
+  }
 
-.zn-otp-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 22px;
-}
+  .zn-input-wrap input {
+    width: 100%;
+    height: 52px;
+    padding: 0 48px 0 46px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: #fff !important;
+    font-size: 15px;
+    font-family: 'Inter', sans-serif;
+    outline: none;
+    box-shadow: none !important;
+    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  }
 
-.zn-link-btn {
-  background: none;
-  border: none;
-  color: rgba(255,255,255,0.38);
-  font-size: 13px;
-  font-family: 'Inter', sans-serif;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: color 0.2s;
-  text-decoration: none;
-}
+  .zn-input-wrap input::placeholder {
+    color: rgba(255, 255, 255, 0.2);
+  }
 
-.zn-link-btn:hover { color: #0DB8DE; }
+  .zn-input-wrap input:focus {
+    border-color: rgba(13, 184, 222, 0.55) !important;
+    background: rgba(13, 184, 222, 0.07) !important;
+    box-shadow: 0 0 0 4px rgba(13, 184, 222, 0.12) !important;
+  }
 
-.zn-sep { color: rgba(255,255,255,0.18); }
+  .zn-eye {
+    position: absolute;
+    right: 14px;
+    background: none;
+    border: none;
+    color: rgba(255, 255, 255, 0.3);
+    font-size: 15px;
+    cursor: pointer;
+    padding: 4px;
+    transition: color 0.2s;
+  }
 
-/* ─── FOOTER ─────────────────────────────────── */
-.zn-login-footer {
-  text-align: center;
-  font-size: 12px;
-  color: rgba(255,255,255,0.18);
-  margin-top: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-}
+  .zn-eye:hover {
+    color: rgba(255, 255, 255, 0.7);
+  }
 
-/* override layout main margin */
-main { margin-left: 0 !important; padding-top: 0 !important; }
+  /* OTP field */
+  .zn-otp-input {
+    font-size: 24px !important;
+    letter-spacing: 10px !important;
+    font-weight: 700 !important;
+    text-align: center;
+    padding: 0 16px !important;
+  }
+
+  /* ─── PRIMARY BUTTON ─────────────────────────── */
+  .zn-btn-primary {
+    width: 100%;
+    height: 52px;
+    border-radius: 14px;
+    border: none;
+    background: linear-gradient(135deg, #0d8fa8, #0DB8DE);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 28px;
+    transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+    box-shadow: 0 12px 30px rgba(13, 184, 222, 0.3);
+  }
+
+  .zn-btn-primary:hover {
+    opacity: 0.92;
+    transform: translateY(-1px);
+    box-shadow: 0 16px 35px rgba(13, 184, 222, 0.42);
+  }
+
+  .zn-btn-primary:active {
+    transform: scale(0.98);
+  }
+
+  /* ─── OTP ACTIONS ────────────────────────────── */
+  .zn-otp-icon {
+    font-size: 38px;
+    margin-bottom: 14px;
+    background: linear-gradient(135deg, #27ef9f, #0DB8DE);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .zn-otp-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 22px;
+  }
+
+  .zn-link-btn {
+    background: none;
+    border: none;
+    color: rgba(255, 255, 255, 0.38);
+    font-size: 13px;
+    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: color 0.2s;
+    text-decoration: none;
+  }
+
+  .zn-link-btn:hover {
+    color: #0DB8DE;
+  }
+
+  .zn-sep {
+    color: rgba(255, 255, 255, 0.18);
+  }
+
+  /* ─── FOOTER ─────────────────────────────────── */
+  .zn-login-footer {
+    text-align: center;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.18);
+    margin-top: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+
+  /* override layout main margin */
+  main {
+    margin-left: 0 !important;
+    padding-top: 0 !important;
+  }
 </style>
 
 <script>
-function znTogglePwd() {
-  const input = document.getElementById('znPassword');
-  const icon  = document.getElementById('znEyeIcon');
-  if (input.type === 'password') {
-    input.type = 'text';
-    icon.className = 'fa-regular fa-eye-slash';
-  } else {
-    input.type = 'password';
-    icon.className = 'fa-regular fa-eye';
+  const ZN_PORTAL_COPY = {
+    auto: {
+      brandSubtitle: 'Unified Staff Portal',
+      formSubtitle: 'Sign in with your Admin, Teacher, or Finance account',
+      emailPlaceholder: 'you@zeitnah.com'
+    },
+    admin: {
+      brandSubtitle: 'Admin Portal',
+      formSubtitle: 'Sign in to access the admin dashboard',
+      emailPlaceholder: 'admin@zeitnah.com'
+    },
+    teacher: {
+      brandSubtitle: 'Teacher LMS Portal',
+      formSubtitle: 'Sign in to access your teacher & course workspace',
+      emailPlaceholder: 'teacher@zeitnah.com'
+    },
+    finance: {
+      brandSubtitle: 'Finance Portal',
+      formSubtitle: 'Sign in to manage course pricing, fee ledgers & reports',
+      emailPlaceholder: 'finance@zeitnah.com'
+    }
+  };
+
+  function znSetPortal(portal) {
+    const key = ZN_PORTAL_COPY[portal] ? portal : 'auto';
+    const copy = ZN_PORTAL_COPY[key];
+    const portalInput = document.getElementById('znPortalInput');
+    const brandSub = document.getElementById('znBrandSub');
+    const formSub = document.getElementById('znFormSub');
+    const emailInput = document.getElementById('znEmail');
+
+    if (portalInput) portalInput.value = key;
+    if (brandSub) brandSub.textContent = copy.brandSubtitle;
+    if (formSub) formSub.textContent = copy.formSubtitle;
+    if (emailInput) emailInput.placeholder = copy.emailPlaceholder;
+
+    document.querySelectorAll('.zn-portal-tab').forEach((tab) => {
+      const isActive = tab.dataset.portal === key;
+      tab.classList.toggle('active', isActive);
+      tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
   }
-}
 
-// Loading state on submit
-const znLoginForm = document.getElementById('znLoginForm');
-if (znLoginForm) {
-  znLoginForm.addEventListener('submit', () => {
-    const btn   = document.getElementById('znLoginBtn');
-    const label = document.getElementById('znBtnLabel');
-    const icon  = document.getElementById('znBtnIcon');
-    if (btn) {
-      btn.style.pointerEvents = 'none';
-      btn.style.opacity = '0.7';
-      if (label) label.textContent = 'Verifying...';
-      if (icon)  icon.className = 'fa-solid fa-circle-notch fa-spin';
-    }
+  document.querySelectorAll('.zn-portal-tab').forEach((tab) => {
+    tab.addEventListener('click', () => znSetPortal(tab.dataset.portal));
   });
-}
 
-// OTP auto-format + auto-submit
-const znOtpInput = document.getElementById('znOtpInput');
-if (znOtpInput) {
-  znOtpInput.focus();
-  znOtpInput.addEventListener('input', (e) => {
-    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
-    if (e.target.value.length === 6) {
-      setTimeout(() => document.getElementById('znOtpForm')?.submit(), 200);
+  function znTogglePwd() {
+    const input = document.getElementById('znPassword');
+    const icon = document.getElementById('znEyeIcon');
+    if (input.type === 'password') {
+      input.type = 'text';
+      icon.className = 'fa-regular fa-eye-slash';
+    } else {
+      input.type = 'password';
+      icon.className = 'fa-regular fa-eye';
     }
-  });
-}
+  }
+
+  // Loading state on submit
+  const znLoginForm = document.getElementById('znLoginForm');
+  if (znLoginForm) {
+    znLoginForm.addEventListener('submit', () => {
+      const btn = document.getElementById('znLoginBtn');
+      const label = document.getElementById('znBtnLabel');
+      const icon = document.getElementById('znBtnIcon');
+      if (btn) {
+        btn.style.pointerEvents = 'none';
+        btn.style.opacity = '0.7';
+        if (label) label.textContent = 'Verifying...';
+        if (icon) icon.className = 'fa-solid fa-circle-notch fa-spin';
+      }
+    });
+  }
+
+  // OTP auto-format + auto-submit
+  const znOtpInput = document.getElementById('znOtpInput');
+  if (znOtpInput) {
+    znOtpInput.focus();
+    znOtpInput.addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+      if (e.target.value.length === 6) {
+        setTimeout(() => document.getElementById('znOtpForm')?.submit(), 200);
+      }
+    });
+  }
 </script>

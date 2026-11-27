@@ -171,7 +171,7 @@ const verifyFinanceLogin = async (req, res, next) => {
     if (isJsonRequest(req)) {
       return res.status(401).json({ success: false, message: 'Unauthorized. Please sign in to Finance Portal.' });
     }
-    return res.redirect('/finance/login');
+    return res.redirect('/login?role=finance');
   }
 
   if (!ObjectId.isValid(sessionFinance._id)) {
@@ -179,7 +179,7 @@ const verifyFinanceLogin = async (req, res, next) => {
     if (isJsonRequest(req)) {
       return res.status(401).json({ success: false, message: 'Invalid finance session.' });
     }
-    return res.redirect('/finance/login');
+    return res.redirect('/login?role=finance');
   }
 
   let liveAccount;
@@ -199,7 +199,7 @@ const verifyFinanceLogin = async (req, res, next) => {
     if (isJsonRequest(req)) {
       return res.status(401).json({ success: false, message: 'Finance access revoked or unavailable.' });
     }
-    return res.redirect('/finance/login');
+    return res.redirect('/login?role=finance');
   }
 
   const safeFinance = financeHelper.sanitizeFinanceMember(liveAccount);

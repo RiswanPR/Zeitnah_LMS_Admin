@@ -1,31 +1,32 @@
 <div class="container-fluid">
-  <div class="card p-4 mb-4" style="background:var(--surface);border:1px solid var(--border);border-radius:18px;">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-      <div>
-        <small class="text-uppercase" style="color:var(--finance-accent);font-weight:700;letter-spacing:.7px;">
-          Finance Portal
-        </small>
-        <h2 class="mt-1 mb-1" id="financeWelcomeHeading">Welcome back, {{financeUser.Name}}</h2>
-        <p class="mb-0 text-muted">
-          Signed in as <strong>{{financeUser.Email}}</strong> ({{financeUser.role}})
-        </p>
-      </div>
+    <div class="card p-4 mb-4"
+      style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #9fd5b2;border-radius:18px;">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <small class="text-uppercase fw-bold" style="color:#9fd5b2;letter-spacing:.7px;">
+              Finance Portal
+            </small>
+            <h2 class="mt-1 mb-1" id="financeWelcomeHeading">Welcome back, {{financeUser.Name}}</h2>
+            <p class="mb-0 text-muted">
+              Signed in as <strong>{{financeUser.Email}}</strong> ({{financeUser.role}})
+            </p>
+        </div>
         <div class="d-flex flex-wrap gap-2">
           {{#if (or canManageCoursePricing canViewFinanceReports isSuperuser)}}
-          <a href="/finance/courses" class="btn btn-outline-warning btn-sm">
-            <i class="fa-solid fa-tags me-1"></i> Course Pricing
-          </a>
-          {{/if}}
-          {{#if (or canRecordPayments canManageCoursePricing canEnforceFeeAccess canViewFinanceReports isSuperuser)}}
-          <a href="/finance/students" class="btn btn-outline-warning btn-sm">
-            <i class="fa-solid fa-file-invoice-dollar me-1"></i> Student Fees
-          </a>
-          {{/if}}
-          {{#if (or canViewFinanceReports isSuperuser)}}
-            <a href="/finance/reports" class="btn btn-warning btn-sm fw-semibold">
-              <i class="fa-solid fa-chart-line me-1"></i> Finance Reports
+            <a href="/finance/courses" class="btn zn-fin-btn-outline btn-sm">
+              <i class="fa-solid fa-tags me-1"></i> Course Pricing
             </a>
             {{/if}}
+            {{#if (or canRecordPayments canManageCoursePricing canEnforceFeeAccess canViewFinanceReports isSuperuser)}}
+              <a href="/finance/students" class="btn zn-fin-btn-primary btn-sm">
+                <i class="fa-solid fa-file-invoice-dollar me-1"></i> Student Fees
+              </a>
+              {{/if}}
+              {{#if (or canViewFinanceReports isSuperuser)}}
+                <a href="/finance/reports" class="btn zn-fin-btn-yellow btn-sm">
+                  <i class="fa-solid fa-chart-line me-1"></i> Finance Reports
+                </a>
+                {{/if}}
         </div>
       </div>
     </div>
@@ -45,7 +46,7 @@
         <div class="card p-3 h-100"
           style="background:var(--surface);border:1px solid var(--border);border-radius:16px;">
           <div class="text-muted small mb-1">Collected Revenue</div>
-          <h4 class="mb-0 fw-bold text-success">{{summary.totalCollected}}</h4>
+          <h4 class="mb-0 fw-bold zn-fin-text-collected">{{summary.totalCollected}}</h4>
           <small class="text-muted">Collection Rate: {{summary.collectionRate}}%</small>
         </div>
       </div>
@@ -53,7 +54,7 @@
         <div class="card p-3 h-100"
           style="background:var(--surface);border:1px solid var(--border);border-radius:16px;">
           <div class="text-muted small mb-1">Pending Dues</div>
-          <h4 class="mb-0 fw-bold text-warning">{{summary.totalPending}}</h4>
+          <h4 class="mb-0 fw-bold zn-fin-text-pending">{{summary.totalPending}}</h4>
           <small class="text-muted">{{summary.partialCount}} partial · {{summary.pendingCount}} unpaid</small>
         </div>
       </div>
@@ -63,6 +64,34 @@
           <div class="text-muted small mb-1">Fee Access Holds</div>
           <h4 class="mb-0 fw-bold text-danger">{{summary.deniedCount}}</h4>
           <small class="text-muted">{{summary.paidCount}} fully paid ledgers</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- DEADLINE & REMOVAL SNAPSHOT -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-3 col-sm-6">
+        <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #9fd5b2;border-radius:16px;">
+          <div class="text-muted small mb-1">Upcoming Deadlines</div>
+          <h5 class="mb-0 fw-bold zn-fin-text-collected">{{summary.upcomingDeadlineCount}}</h5>
+        </div>
+      </div>
+      <div class="col-md-3 col-sm-6">
+        <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #f6ed4a;border-radius:16px;">
+          <div class="text-muted small mb-1">Overdue Deadlines</div>
+          <h5 class="mb-0 fw-bold zn-fin-text-pending">{{summary.overdueDeadlineCount}}</h5>
+        </div>
+      </div>
+      <div class="col-md-3 col-sm-6">
+        <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #12314c;border-radius:16px;">
+          <div class="text-muted small mb-1">Reminders Dispatched</div>
+          <h5 class="mb-0 fw-bold">{{summary.totalRemindersSent}}</h5>
+        </div>
+      </div>
+      <div class="col-md-3 col-sm-6">
+        <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #12314c;border-radius:16px;">
+          <div class="text-muted small mb-1">Course Removals</div>
+          <h5 class="mb-0 fw-bold">{{summary.removedCount}}</h5>
         </div>
       </div>
     </div>
@@ -79,9 +108,9 @@
             courses.
           </p>
           {{#if (or canManageCoursePricing canViewFinanceReports isSuperuser)}}
-          <a href="/finance/courses" class="btn btn-sm btn-outline-warning mt-auto align-self-start">Manage Course
-            Pricing</a>
-          {{/if}}
+            <a href="/finance/courses" class="btn btn-sm zn-fin-btn-outline mt-auto align-self-start">Manage Course
+              Pricing</a>
+            {{/if}}
         </div>
       </div>
       <div class="col-md-4">
@@ -93,9 +122,9 @@
             Record payments atomically, adjust discounts, and manage pending-fee course access holds.
           </p>
           {{#if (or canRecordPayments canManageCoursePricing canEnforceFeeAccess canViewFinanceReports isSuperuser)}}
-          <a href="/finance/students" class="btn btn-sm btn-outline-warning mt-auto align-self-start">Open Student
-            Ledgers</a>
-          {{/if}}
+            <a href="/finance/students" class="btn btn-sm zn-fin-btn-primary mt-auto align-self-start">Open Student
+              Ledgers</a>
+            {{/if}}
         </div>
       </div>
       <div class="col-md-4">
@@ -107,9 +136,9 @@
             Filter revenue trends by date range, course, and status, and download sanitized CSV reports.
           </p>
           {{#if (or canViewFinanceReports isSuperuser)}}
-          <a href="/finance/reports" class="btn btn-sm btn-warning text-dark fw-semibold mt-auto align-self-start">View
-            Finance Reports</a>
-          {{/if}}
+            <a href="/finance/reports" class="btn btn-sm zn-fin-btn-yellow mt-auto align-self-start">View
+              Finance Reports</a>
+            {{/if}}
         </div>
       </div>
     </div>
@@ -145,12 +174,7 @@
 
       caps.forEach(function (cap) {
         var badge = document.createElement('span');
-        badge.className = 'badge';
-        badge.style.background = 'rgba(245, 158, 11, 0.14)';
-        badge.style.color = '#fbbf24';
-        badge.style.border = '1px solid rgba(245, 158, 11, 0.35)';
-        badge.style.padding = '6px 10px';
-        badge.style.borderRadius = '8px';
+        badge.className = 'badge zn-fin-cap-badge';
         badge.textContent = String(cap);
         listEl.appendChild(badge);
       });

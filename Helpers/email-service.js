@@ -467,5 +467,89 @@ module.exports = {
             html,
             text
         );
+    },
+
+    /**
+     * Send finance payment reminder or deadline-expiry access notice cleanly.
+     * Gracefully skips without throwing when RESEND_API_KEY is unconfigured.
+     */
+    sendFinanceNotificationEmail: async ({
+        to,
+        studentName = 'Student',
+        courseName = 'Course',
+        currency = 'INR',
+        pendingAmount = 0,
+        feeDeadline = null,
+        noticeType = 'reminder',
+        reason = '',
+        note = ''
+    } = {}) => {
+        const cleanEmail = String(to || '').trim();
+        if (!cleanEmail) {
+            return { dispatched: false, status: 'no_recipient', message: 'Student email not configured.' };
+        }
+        if (!process.env.RESEND_API_KEY) {
+            logger.info(`[DEV MODE] Finance ${noticeType} notice skipped for ${cleanEmail} (RESEND_API_KEY unconfigured)`);
+            return { dispatched: false, status: 'mail_unconfigured', message: 'Email service unconfigured (RESEND_API_KEY missing).' };
+        }
+
+        const safeName = escapeHtml(studentName || 'Student');
+        const safeCourse = escapeHtml(courseName || 'Course');
+        const safeCurrency = escapeHtml(currency || 'INR');
+        const safeAmount = escapeHtml(String(pendingAmount || 0));
+        const deadlineStr = feeDeadline ? new Date(feeDeadline).toISOString().slice(0, 10) : '—';
+        const safeDeadline = escapeHtml(deadlineStr);
+        const safeReason = escapeHtml(reason || '');
+        const safeNote = escapeHtml(note || '');
+
+        const isDeniedNotice = noticeType === 'auto_denied';
+        const badgeLabel = isDeniedNotice ? 'ACCESS SUSPENDED — FEE DEADLINE EXPIRED' : 'COURSE FEE REMINDER';
+        const headingText = isDeniedNotice ? 'Course Access Paused Due to Overdue Fee' : 'Course Fee Payment Reminder';
+        const subject = isDeniedNotice
+            ? `Action Required: Access paused for ${courseName} • Zeitnah`
+            : `Payment Reminder: ${courseName} (${currency} ${pendingAmount}) • Zeitnah`;
+
+        const contentHtml = `
+            <div style="text-align:center; margin-bottom:20px;">
+                <span style="display:inline-block; padding:6px 16px; background:${isDeniedNotice ? 'rgba(246,237,74,.25)' : 'rgba(159,213,178,.22)'}; border:1px solid #12314c; border-radius:20px; font-size:12px; font-weight:700; color:#12314c; letter-spacing:.8px;">
+                    ${badgeLabel}
+                </span>
+            </div>
+            <h1 style="margin:0 0 12px 0; color:#12314c; font-size:22px; font-weight:800; text-align:center;">
+                ${headingText}
+            </h1>
+            <p style="margin:0 0 20px 0; color:#334155; font-size:15px; line-height:1.6;">
+                Hello ${safeName},<br><br>
+                ${isDeniedNotice
+                    ? `Course access for <strong>${safeCourse}</strong> has been paused because the fee payment deadline (${safeDeadline}) expired with an unpaid balance of <strong>${safeCurrency} ${safeAmount}</strong>.`
+                    : `This is a friendly reminder regarding your remaining fee balance of <strong>${safeCurrency} ${safeAmount}</strong> for <strong>${safeCourse}</strong>.`}
+            </p>
+            <div style="background:#f8fafc; border-left:4px solid #12314c; border-radius:0 8px 8px 0; padding:16px 20px; margin:20px 0;">
+                <p style="margin:0 0 6px 0; font-size:14px; color:#12314c;"><strong>Course:</strong> ${safeCourse}</p>
+                <p style="margin:0 0 6px 0; font-size:14px; color:#12314c;"><strong>Pending Balance:</strong> ${safeCurrency} ${safeAmount}</p>
+                <p style="margin:0; font-size:14px; color:#12314c;"><strong>Fee Deadline:</strong> ${safeDeadline}</p>
+                ${safeReason ? `<p style="margin:6px 0 0 0; font-size:13px; color:#475569;"><strong>Reason:</strong> ${safeReason}</p>` : ''}
+                ${safeNote ? `<p style="margin:6px 0 0 0; font-size:13px; color:#475569;"><strong>Note:</strong> ${safeNote}</p>` : ''}
+            </div>
+        `;
+
+        const html = wrapAdminEmail(contentHtml, subject, 'ZEITNAH FINANCE');
+        const text = [
+            `Hello ${studentName || 'Student'},`,
+            isDeniedNotice
+                ? `Course access for "${courseName}" was paused because the fee deadline (${deadlineStr}) expired.`
+                : `Reminder: Your remaining fee balance for "${courseName}" is ${currency} ${pendingAmount}.`,
+            `Fee Deadline: ${deadlineStr}`,
+            reason ? `Reason: ${reason}` : '',
+            note ? `Note: ${note}` : '',
+        ].filter(Boolean).join('\n');
+
+        try {
+            const res = await sendViaResend(cleanEmail, subject, html, text);
+            return { dispatched: true, status: 'sent', messageId: res.messageId };
+        } catch (err) {
+            logger.warn(`Finance notification email failed for ${cleanEmail}:`, err.message);
+            return { dispatched: false, status: 'send_failed', message: err.message };
+        }
     }
 };

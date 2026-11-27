@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const logger = require('../Helpers/logger');
 const financeHelper = require('../Helpers/finance-helper');
 const financeLedgerHelper = require('../Helpers/finance-ledger-helper');
+const financeScheduler = require('../Helpers/finance-scheduler-helper');
 const permissionsHelper = require('../Helpers/permissions-helper');
 const { requireCapability } = permissionsHelper;
 const { regenerateSession, verifyFinanceLogin } = require('../middleware/auth');
@@ -317,7 +318,7 @@ router.post(
   }
 );
 
-// GET /finance/students — Student Course Fee Ledgers
+// GET /finance/students — Student Course Fee Ledgers (course-wise or all-students aggregated view)
 router.get(
   '/students',
   verifyFinanceLogin,
@@ -328,13 +329,16 @@ router.get(
       const courseId = String(req.query.courseId || 'all').trim();
       const status = String(req.query.status || 'all').trim();
       const access = String(req.query.access || 'all').trim();
+      const viewMode = String(req.query.viewMode || 'course').trim().toLowerCase() === 'all' ? 'all' : 'course';
       const page = req.query.page || 1;
       const limit = req.query.limit || 25;
 
-      const [ledgerData, coursesData] = await Promise.all([
-        financeLedgerHelper.getStudentLedgers({ search, courseId, status, access, page, limit }),
-        financeLedgerHelper.getCoursesWithPricing(),
-      ]);
+      const [studentViewData, coursesData] = await Promise.all([
+          viewMode === 'all'
+            ? financeLedgerHelper.getStudentsFeeSummary({ search, courseId, status, access, page, limit })
+            : financeLedgerHelper.getStudentLedgers({ search, courseId, status, access, page, limit }),
+          financeLedgerHelper.getCoursesWithPricing(),
+        ]);
 
       const flashErr = req.session?.financeStudentsErr || null;
       const flashSuccess = req.session?.financeStudentsSuccess || null;
@@ -348,11 +352,15 @@ router.get(
         admins: false,
         teacherPanel: false,
         currentPage: 'students',
-        ledgers: ledgerData.ledgers,
-        stats: ledgerData.stats,
-        pagination: ledgerData.pagination,
+        viewMode,
+        isAllView: viewMode === 'all',
+        isCourseView: viewMode !== 'all',
+        ledgers: viewMode === 'course' ? (studentViewData.ledgers || []) : [],
+        students: viewMode === 'all' ? (studentViewData.students || []) : [],
+        stats: studentViewData.stats,
+        pagination: studentViewData.pagination,
         courses: coursesData.courses,
-        filters: { search, courseId, status, access },
+        filters: { search, courseId, status, access, viewMode },
         paymentMethods: financeLedgerHelper.ALLOWED_PAYMENT_METHODS,
         flashErr,
         flashSuccess,
@@ -411,6 +419,117 @@ router.post(
         req.session.financeStudentsErr = err.message || 'Failed to record payment.';
       }
       return res.redirect('/finance/students');
+    }
+  }
+);
+
+// POST /finance/students/:ledgerId/pay-full — Settle Remaining Ledger Balance in Full
+router.post(
+  '/students/:ledgerId/pay-full',
+  verifyFinanceLogin,
+  requireCapability('record_payments'),
+  validateObjectIds(['ledgerId']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const result = await financeLedgerHelper.markLedgerPaidInFull(req.params.ledgerId, req.body, actor);
+
+      logAudit(req, {
+        action: 'finance.payment.full_ledger',
+        entityType: 'student_fee_ledger',
+        entityId: result.ledgerId,
+        entityName: result.studentEmail || result.studentName,
+        message: result.alreadyPaid
+          ? `Ledger for "${result.courseName}" was already paid in full`
+          : `Settled remaining ${result.settledAmount} (${result.payment?.method || 'full_settlement'}) for "${result.courseName}"`,
+        metadata: {
+          studentId: result.studentId,
+          courseId: result.courseId,
+          settledAmount: result.settledAmount,
+          accessRestored: result.accessRestored,
+          alreadyPaid: result.alreadyPaid,
+          status: result.status,
+        },
+      });
+
+      const msg = result.alreadyPaid
+        ? `${result.studentName} (${result.courseName}) is already settled.`
+        : `Settled ${result.settledAmount} for ${result.studentName} (${result.courseName}).`;
+
+      if (isJson) {
+        return res.json({ success: true, data: result, message: msg });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect('/finance/students');
+    } catch (err) {
+      logger.error('Mark Ledger Paid In Full Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Failed to mark ledger paid in full.';
+      }
+      return res.redirect('/finance/students');
+    }
+  }
+);
+
+// POST /finance/students/student/:studentId/pay-all — Settle All Pending Course Fees for Student
+router.post(
+  '/students/student/:studentId/pay-all',
+  verifyFinanceLogin,
+  requireCapability('record_payments'),
+  validateObjectIds(['studentId']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const result = await financeLedgerHelper.markStudentAllFeesPaid(req.params.studentId, req.body, actor);
+
+      logAudit(req, {
+        action: 'finance.payment.all_student_fees',
+        entityType: 'student_fee_summary',
+        entityId: result.studentId,
+        entityName: result.studentEmail || result.studentName,
+        message: result.alreadyAllPaid
+          ? `All course fees for ${result.studentName} were already paid`
+          : `Settled ${result.totalSettledAmount} across ${result.settledCount} course ledger(s) for ${result.studentName}`,
+        metadata: {
+          studentId: result.studentId,
+          settledCount: result.settledCount,
+          skippedCount: result.skippedCount,
+          totalSettledAmount: result.totalSettledAmount,
+          accessRestoredCount: result.accessRestoredCount,
+          method: result.method,
+          reference: result.reference,
+        },
+      });
+
+      const msg = result.alreadyAllPaid
+        ? `All course fees for ${result.studentName} are already paid.`
+        : `Settled ${result.totalSettledAmount} across ${result.settledCount} course(s) for ${result.studentName}.`;
+
+      if (isJson) {
+        return res.json({ success: true, data: result, message: msg });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect('/finance/students?viewMode=all');
+    } catch (err) {
+      logger.error('Mark Student All Fees Paid Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Failed to settle all student fees.';
+      }
+      return res.redirect('/finance/students?viewMode=all');
     }
   }
 );
@@ -522,6 +641,232 @@ router.post(
       }
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to update course access.';
+      }
+      return res.redirect('/finance/students');
+    }
+  }
+);
+
+// POST /finance/students/:ledgerId/remove-course — Remove Student from Course with Mandatory Reason
+router.post(
+  '/students/:ledgerId/remove-course',
+  verifyFinanceLogin,
+  requireCapability('enforce_fee_access'),
+  validateObjectIds(['ledgerId']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const reason = String(req.body.reason || '').trim();
+      if (reason.length < 10) {
+        throw new Error('A written reason of at least 10 characters is required to remove a student from a course.');
+      }
+
+      const result = await financeLedgerHelper.removeStudentFromCourseByLedger(
+        req.params.ledgerId,
+        { reason },
+        actor
+      );
+
+      logAudit(req, {
+        action: 'finance.student.remove_course',
+        entityType: 'student_fee_ledger',
+        entityId: result.ledgerId,
+        entityName: result.studentEmail || result.studentName,
+        message: `Removed ${result.studentName} from "${result.courseName}" (${result.removalReason})`,
+        metadata: {
+          studentId: result.studentId,
+          courseId: result.courseId,
+          reason: result.removalReason,
+          netFee: result.netFee,
+          paidAmount: result.paidAmount,
+          pendingAmount: result.pendingAmount,
+          removedAt: result.removedAt,
+        },
+      });
+
+      const msg = `Removed ${result.studentName} from "${result.courseName}".`;
+      if (isJson) {
+        return res.json({ success: true, data: result, message: msg });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect('/finance/students');
+    } catch (err) {
+      logger.error('Remove Student From Course Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Failed to remove student from course.';
+      }
+      return res.redirect('/finance/students');
+    }
+  }
+);
+
+// POST /finance/students/run-deadline-check — Manually Trigger Fee Reminders & Auto-Deny
+router.post(
+  '/students/run-deadline-check',
+  verifyFinanceLogin,
+  requireCapability('enforce_fee_access'),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const cycleResult = await financeScheduler.runFinanceDeadlineCycle();
+
+      logAudit(req, {
+        action: 'finance.deadline.check',
+        entityType: 'finance_scheduler',
+        entityName: 'fee-deadline-check',
+        message: cycleResult.skipped
+          ? 'Deadline check skipped (already running)'
+          : `Deadline check complete: ${cycleResult.reminders?.sentCount || 0} reminder(s) sent, ${cycleResult.autoDeny?.deniedCount || 0} ledger(s) auto-denied`,
+        metadata: cycleResult,
+      });
+
+      const msg = cycleResult.skipped
+        ? 'Deadline check is already running.'
+        : `Checked deadlines: ${cycleResult.reminders?.sentCount || 0} reminder(s) dispatched, ${cycleResult.autoDeny?.deniedCount || 0} account(s) auto-denied.`;
+
+      if (isJson) {
+        return res.json({ success: true, data: cycleResult, message: msg });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect('/finance/students');
+    } catch (err) {
+      logger.error('Manual Deadline Check Error:', err.message);
+      if (isJson) {
+        return res.status(500).json({ success: false, message: err.message || 'Deadline check failed.' });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Deadline check failed.';
+      }
+      return res.redirect('/finance/students');
+    }
+  }
+);
+
+// POST /finance/students/:ledgerId/deadline — Set/Update Fee Deadline & Auto-Deny
+router.post(
+  '/students/:ledgerId/deadline',
+  verifyFinanceLogin,
+  requireCapability(['enforce_fee_access', 'record_payments']),
+  validateObjectIds(['ledgerId']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const result = await financeLedgerHelper.setFeeDeadline(
+        req.params.ledgerId,
+        {
+          feeDeadline: req.body.feeDeadline ?? req.body.deadline ?? '',
+          autoDenyOnDeadline: req.body.autoDenyOnDeadline,
+        },
+        actor
+      );
+
+      logAudit(req, {
+        action: 'finance.deadline.update',
+        entityType: 'student_fee_ledger',
+        entityId: result.ledgerId,
+        entityName: result.studentEmail || result.studentName,
+        message: result.feeDeadline
+          ? `Set fee deadline for "${result.courseName}" to ${new Date(result.feeDeadline).toISOString().slice(0, 10)} (auto-deny: ${result.autoDenyOnDeadline})`
+          : `Cleared fee deadline for "${result.courseName}"`,
+        metadata: {
+          studentId: result.studentId,
+          courseId: result.courseId,
+          feeDeadline: result.feeDeadline,
+          autoDenyOnDeadline: result.autoDenyOnDeadline,
+        },
+      });
+
+      const msg = result.feeDeadline
+        ? `Fee deadline updated for ${result.studentName} (${result.courseName}).`
+        : `Fee deadline cleared for ${result.studentName} (${result.courseName}).`;
+
+      if (isJson) {
+        return res.json({ success: true, data: result, message: msg });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect('/finance/students');
+    } catch (err) {
+      logger.error('Set Fee Deadline Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Failed to update fee deadline.';
+      }
+      return res.redirect('/finance/students');
+    }
+  }
+);
+
+// POST /finance/students/:ledgerId/remind — Send Fee Payment Reminder
+router.post(
+  '/students/:ledgerId/remind',
+  verifyFinanceLogin,
+  requireCapability(['enforce_fee_access', 'record_payments']),
+  validateObjectIds(['ledgerId']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const result = await financeLedgerHelper.sendFeeReminder(
+        req.params.ledgerId,
+        {
+          channel: req.body.channel || 'email',
+          note: req.body.note || '',
+        },
+        actor
+      );
+
+      logAudit(req, {
+        action: 'finance.reminder.send',
+        entityType: 'student_fee_ledger',
+        entityId: result.ledgerId,
+        entityName: result.studentEmail || result.studentName,
+        message: `Fee reminder recorded for "${result.courseName}" (${result.deliveryStatus}, count: ${result.reminderCount})`,
+        metadata: {
+          studentId: result.studentId,
+          courseId: result.courseId,
+          channel: result.channel,
+          deliveryStatus: result.deliveryStatus,
+          dispatched: result.dispatched,
+          reminderCount: result.reminderCount,
+          feeDeadline: result.feeDeadline,
+        },
+      });
+
+      const msg = result.dispatched
+        ? `Fee payment reminder sent to ${result.studentEmail || result.studentName}.`
+        : `Reminder logged for ${result.studentName} (delivery status: ${result.deliveryStatus}).`;
+
+      if (isJson) {
+        return res.json({ success: true, data: result, message: msg });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect('/finance/students');
+    } catch (err) {
+      logger.error('Send Fee Reminder Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Failed to send fee reminder.';
       }
       return res.redirect('/finance/students');
     }

@@ -305,6 +305,12 @@ router.post('/login', loginLimiter, async (req, res) => {
     const validPassword = await adminHelpers.verifyAdminPassword(admin, password);
 
     if (admin && validPassword) {
+      if (admin.status && admin.status !== 'active') {
+        clearPendingAdminOtp(req);
+        req.session.loginErr = 'Your account is suspended or disabled. Please contact the administrator.';
+        return res.redirect('/login');
+      }
+
       const otp = generateOtp();
 
       await mailHelpers.sendAdminOtpEmail(admin.Email, otp);

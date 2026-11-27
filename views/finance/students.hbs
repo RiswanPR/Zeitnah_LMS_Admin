@@ -2,56 +2,75 @@
   <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
       <h2 class="mb-1" style="font-weight:800;color:var(--text);">
-        <i class="fa-solid fa-file-invoice-dollar me-2" style="color:var(--finance-accent);"></i> Student Fee Ledgers
+        <i class="fa-solid fa-file-invoice-dollar me-2" style="color:#9fd5b2;"></i> Student Fee Ledgers
       </h2>
-      <p class="mb-0 text-muted">Track paid and pending balances, apply discounts, and record payments atomically</p>
+      <p class="mb-0 text-muted">Track paid and pending balances across all students or per course, apply discounts, and
+        settle balances</p>
     </div>
-  </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        {{#if (or canEnforceFeeAccess isSuperuser)}}
+        <button type="button" class="btn btn-sm zn-fin-btn-yellow btn-run-deadline-check">
+          <i class="fa-solid fa-clock-rotate-left me-1"></i> Run Deadline Check
+        </button>
+        {{/if}}
+        <div class="btn-group" role="group" aria-label="Ledger View Mode">
+          <a href="/finance/students?viewMode=course&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
+            class="btn btn-sm {{#if isCourseView}}zn-fin-btn-primary{{else}}zn-fin-btn-outline{{/if}}">
+            <i class="fa-solid fa-book-open me-1"></i> Course-Wise
+          </a>
+          <a href="/finance/students?viewMode=all&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
+            class="btn btn-sm {{#if isAllView}}zn-fin-btn-primary{{else}}zn-fin-btn-outline{{/if}}">
+            <i class="fa-solid fa-users me-1"></i> All Students
+          </a>
+        </div>
+      </div>
+    </div>
 
-  {{#if flashErr}}
-  <div class="alert alert-danger mb-3" role="alert">{{flashErr}}</div>
-  {{/if}}
-  {{#if flashSuccess}}
-  <div class="alert alert-success mb-3" role="alert">{{flashSuccess}}</div>
-  {{/if}}
+    {{#if flashErr}}
+    <div class="alert alert-danger mb-3" role="alert">{{flashErr}}</div>
+    {{/if}}
+    {{#if flashSuccess}}
+    <div class="alert alert-success mb-3" role="alert">{{flashSuccess}}</div>
+    {{/if}}
 
-  <div class="row g-3 mb-4">
-    <div class="col-md-3">
-      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
-        <small class="text-muted">Total Collected</small>
-        <strong class="fs-4 text-success">{{stats.totalCollected}}</strong>
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+          <small class="text-muted">Total Collected</small>
+          <strong class="fs-4 zn-fin-text-collected">{{stats.totalCollected}}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+          <small class="text-muted">Total Pending</small>
+          <strong class="fs-4 zn-fin-text-pending">{{stats.totalPending}}</strong>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+          <small class="text-muted">Paid</small>
+          <strong class="fs-4">{{stats.paidCount}}</strong>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+          <small class="text-muted">Partial</small>
+          <strong class="fs-4">{{stats.partialCount}}</strong>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+          <small class="text-muted">Access Denied</small>
+          <strong class="fs-4 text-danger">{{stats.deniedCount}}</strong>
+        </div>
       </div>
     </div>
-    <div class="col-md-3">
-      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
-        <small class="text-muted">Total Pending</small>
-        <strong class="fs-4 text-warning">{{stats.totalPending}}</strong>
-      </div>
-    </div>
-    <div class="col-md-2">
-      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
-        <small class="text-muted">Paid</small>
-        <strong class="fs-4">{{stats.paidCount}}</strong>
-      </div>
-    </div>
-    <div class="col-md-2">
-      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
-        <small class="text-muted">Partial</small>
-        <strong class="fs-4">{{stats.partialCount}}</strong>
-      </div>
-    </div>
-    <div class="col-md-2">
-      <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
-        <small class="text-muted">Access Denied</small>
-        <strong class="fs-4 text-danger">{{stats.deniedCount}}</strong>
-      </div>
-    </div>
-  </div>
 
-  <!-- FILTERS -->
-  <form method="GET" action="/finance/students" class="card p-3 mb-4"
-    style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
-    <div class="row g-2 align-items-center">
+    <!-- FILTERS -->
+    <form method="GET" action="/finance/students" class="card p-3 mb-4"
+      style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+      <input type="hidden" name="viewMode" value="{{viewMode}}">
+      <div class="row g-2 align-items-center">
         <div class="col-md-3">
           <input type="text" name="search" value="{{filters.search}}" class="form-control"
             placeholder="Search student name, email, or course...">
@@ -65,275 +84,726 @@
             {{/each}}
           </select>
         </div>
-          <div class="col-md-2">
-            <select name="status" class="form-select form-control">
-              <option value="all" {{#ifEquals filters.status 'all' }}selected{{/ifEquals}}>All Fee Status</option>
-              <option value="pending_fee" {{#ifEquals filters.status 'pending_fee' }}selected{{/ifEquals}}>Has Pending
-                Fee</option>
-              <option value="pending" {{#ifEquals filters.status 'pending' }}selected{{/ifEquals}}>Unpaid (Pending)
-              </option>
-              <option value="partial" {{#ifEquals filters.status 'partial' }}selected{{/ifEquals}}>Partial</option>
-              <option value="paid" {{#ifEquals filters.status 'paid' }}selected{{/ifEquals}}>Paid</option>
-            </select>
-          </div>
-          <div class="col-md-2">
-            <select name="access" class="form-select form-control">
-              <option value="all" {{#ifEquals filters.access 'all' }}selected{{/ifEquals}}>All Access</option>
-              <option value="active" {{#ifEquals filters.access 'active' }}selected{{/ifEquals}}>Active Access</option>
-              <option value="denied" {{#ifEquals filters.access 'denied' }}selected{{/ifEquals}}>Access Denied</option>
-            </select>
-          </div>
-          <div class="col-md-2 d-flex gap-2">
-            <button type="submit" class="btn btn-primary flex-grow-1">Apply</button>
-            <a href="/finance/students" class="btn btn-outline-secondary">Reset</a>
-          </div>
+        <div class="col-md-2">
+          <select name="status" class="form-select form-control">
+            <option value="all" {{#ifEquals filters.status 'all' }}selected{{/ifEquals}}>All Fee Status</option>
+            <option value="pending_fee" {{#ifEquals filters.status 'pending_fee' }}selected{{/ifEquals}}>Has Pending
+              Fee</option>
+            <option value="pending" {{#ifEquals filters.status 'pending' }}selected{{/ifEquals}}>Unpaid (Pending)
+            </option>
+            <option value="partial" {{#ifEquals filters.status 'partial' }}selected{{/ifEquals}}>Partial</option>
+            <option value="paid" {{#ifEquals filters.status 'paid' }}selected{{/ifEquals}}>Paid</option>
+            <option value="removed" {{#ifEquals filters.status 'removed' }}selected{{/ifEquals}}>Removed from Course
+            </option>
+          </select>
         </div>
-  </form>
+        <div class="col-md-2">
+          <select name="access" class="form-select form-control">
+            <option value="all" {{#ifEquals filters.access 'all' }}selected{{/ifEquals}}>All Access</option>
+            <option value="active" {{#ifEquals filters.access 'active' }}selected{{/ifEquals}}>Active Access</option>
+            <option value="denied" {{#ifEquals filters.access 'denied' }}selected{{/ifEquals}}>Access Denied</option>
+          </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+          <button type="submit" class="btn zn-fin-btn-primary flex-grow-1">Apply</button>
+          <a href="/finance/students?viewMode={{viewMode}}" class="btn zn-fin-btn-outline">Reset</a>
+        </div>
+      </div>
+    </form>
 
-  <!-- LEDGERS TABLE -->
-  <div class="card p-3"
-    style="background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow-x:auto;">
-    {{#if ledgers.length}}
-    <table class="table table-borderless align-middle mb-0" style="color:var(--text);">
-      <thead>
-        <tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:12px;text-transform:uppercase;">
-          <th>Student</th>
-          <th>Course</th>
-          <th>Fee</th>
-          <th>Discount</th>
-          <th>Net Fee</th>
-          <th>Paid</th>
-          <th>Pending</th>
-          <th>Fee Status</th>
-          <th>Course Access</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{#each ledgers}}
-        <tr style="border-bottom:1px solid var(--border);">
-          <td>
-            <strong class="d-block">{{this.studentName}}</strong>
-            <small class="text-muted">{{this.studentEmail}}</small>
-          </td>
-          <td>{{this.courseName}}</td>
-          <td>{{this.currency}} {{this.courseFee}}</td>
-          <td>{{this.discount}}</td>
-          <td class="fw-semibold">{{this.netFee}}</td>
-          <td class="text-success fw-semibold">{{this.paidAmount}}</td>
-          <td class="text-warning fw-semibold">{{this.pendingAmount}}</td>
-          <td>
-            {{#ifEquals this.status 'paid'}}
-            <span class="badge bg-success">Paid</span>
-            {{else ifEquals this.status 'partial'}}
-            <span class="badge bg-info text-dark">Partial</span>
-            {{else}}
-            <span class="badge bg-warning text-dark">Pending</span>
-            {{/ifEquals}}
-          </td>
-          <td>
-            {{#if this.feeAccessDenied}}
-            <span class="badge bg-danger">Access Denied</span>
-            {{#if this.feeAccessReason}}
-            <small class="d-block text-muted" style="max-width:160px;">{{this.feeAccessReason}}</small>
-            {{/if}}
-            {{else}}
-            <span class="badge bg-success">Active</span>
-            {{/if}}
-          </td>
-          <td>
-            <div class="d-flex flex-wrap gap-1">
-              <button type="button" class="btn btn-sm btn-outline-secondary btn-view-payments"
-                data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
-                data-course-name="{{this.courseName}}">
-                History ({{this.paymentCount}})
-              </button>
-              {{#if (or ../canRecordPayments ../isSuperuser)}}
-              <button type="button" class="btn btn-sm btn-warning fw-semibold btn-record-payment"
-                data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
-                data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}">
-                Record Pay
-              </button>
+    <!-- LEDGERS TABLE -->
+    <div class="card p-3"
+      style="background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow-x:auto;">
+      {{#if isAllView}}
+      {{#if students.length}}
+      <table class="table table-borderless align-middle mb-0" style="color:var(--text);">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:12px;text-transform:uppercase;">
+            <th>Student</th>
+            <th>Courses</th>
+            <th>Net Billed</th>
+            <th>Paid</th>
+            <th>Pending</th>
+            <th>Overall Status</th>
+            <th>Earliest Deadline</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each students}}
+          <tr style="border-bottom:1px solid var(--border);">
+            <td>
+              <strong class="d-block">{{this.studentName}}</strong>
+              <small class="text-muted">{{this.studentEmail}}</small>
+            </td>
+            <td>
+              <span class="badge zn-fin-badge-partial">{{this.coursesCount}} course(s)</span>
+              <small class="d-block text-muted mt-1">{{this.paidCoursesCount}} / {{this.coursesCount}} paid</small>
+            </td>
+            <td>
+              <span class="fw-semibold">{{this.currency}} {{this.totalBilled}}</span>
+              {{#if (gt this.totalDiscount 0)}}
+              <small class="d-block text-muted">Disc: {{this.totalDiscount}}</small>
               {{/if}}
-              {{#if (or ../canManageCoursePricing ../canRecordPayments ../isSuperuser)}}
-              <button type="button" class="btn btn-sm btn-outline-info btn-adjust-discount"
-                data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
-                data-course-fee="{{this.courseFee}}" data-paid="{{this.paidAmount}}" data-discount="{{this.discount}}">
-                Discount
-              </button>
-              {{/if}}
-              {{#if (or ../canEnforceFeeAccess ../isSuperuser)}}
-              {{#if this.feeAccessDenied}}
-              <button type="button" class="btn btn-sm btn-outline-success btn-restore-fee-access"
-                data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
-                data-course-name="{{this.courseName}}">
-                Restore Access
-              </button>
+            </td>
+            <td class="zn-fin-text-collected fw-semibold">{{this.currency}} {{this.totalPaid}}</td>
+            <td class="zn-fin-text-pending fw-semibold">{{this.currency}} {{this.totalPending}}</td>
+            <td>
+              {{#ifEquals this.overallStatus 'paid'}}
+              <span class="badge zn-fin-badge-paid">Paid</span>
+              {{else ifEquals this.overallStatus 'partial'}}
+              <span class="badge zn-fin-badge-partial">Partial</span>
               {{else}}
-              <button type="button" class="btn btn-sm btn-outline-danger btn-deny-fee-access"
-                data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
-                data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}">
-                Deny Access
-              </button>
+              <span class="badge zn-fin-badge-pending">Pending</span>
+              {{/ifEquals}}
+              {{#if (gt this.deniedCount 0)}}
+              <span class="badge bg-danger ms-1">{{this.deniedCount}} Denied</span>
               {{/if}}
+            </td>
+            <td>{{#if this.earliestDeadline}}{{formatDate this.earliestDeadline}}{{else}}—{{/if}}</td>
+            <td>
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm zn-fin-btn-outline btn-view-student-courses"
+                  data-student-id="{{this.studentId}}" data-student-name="{{this.studentName}}">
+                  Courses ({{this.coursesCount}})
+                </button>
+                {{#if (or ../canRecordPayments ../isSuperuser)}}
+                {{#if (gt this.totalPending 0)}}
+                <button type="button" class="btn btn-sm zn-fin-btn-yellow btn-pay-all-student"
+                  data-student-id="{{this.studentId}}" data-student-name="{{this.studentName}}"
+                  data-pending="{{this.totalPending}}" data-currency="{{this.currency}}"
+                  data-courses-count="{{this.coursesCount}}">
+                  <i class="fa-solid fa-check-double me-1"></i> All Fees Paid
+                </button>
+                {{else}}
+                <span class="badge zn-fin-badge-paid align-self-center">All Paid</span>
+                {{/if}}
+                {{/if}}
+              </div>
+            </td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+      {{else}}
+      <div class="text-center py-5 text-muted">No aggregated student fee summaries match your filters.</div>
+      {{/if}}
+      {{else}}
+      {{#if ledgers.length}}
+      <table class="table table-borderless align-middle mb-0" style="color:var(--text);">
+        <thead>
+          <tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:12px;text-transform:uppercase;">
+            <th>Student</th>
+            <th>Course</th>
+            <th>Fee</th>
+            <th>Discount</th>
+            <th>Net Fee</th>
+            <th>Paid</th>
+            <th>Pending</th>
+            <th>Fee Status</th>
+            <th>Deadline &amp; Reminders</th>
+            <th>Course Access</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{#each ledgers}}
+          <tr style="border-bottom:1px solid var(--border);">
+            <td>
+              <strong class="d-block">{{this.studentName}}</strong>
+              <small class="text-muted">{{this.studentEmail}}</small>
+            </td>
+            <td>{{this.courseName}}</td>
+            <td>{{this.currency}} {{this.courseFee}}</td>
+            <td>{{this.discount}}</td>
+            <td class="fw-semibold">{{this.netFee}}</td>
+            <td class="zn-fin-text-collected fw-semibold">{{this.paidAmount}}</td>
+            <td class="zn-fin-text-pending fw-semibold">{{this.pendingAmount}}</td>
+            <td>
+              {{#if this.removedFromCourse}}
+              <span class="badge bg-secondary">Removed</span>
+              {{#if this.removalReason}}
+              <small class="d-block text-muted mt-1" style="max-width:170px;">{{this.removalReason}}</small>
               {{/if}}
+              {{else}}
+              {{#ifEquals this.status 'paid'}}
+              <span class="badge zn-fin-badge-paid">Paid</span>
+              {{else ifEquals this.status 'partial'}}
+              <span class="badge zn-fin-badge-partial">Partial</span>
+              {{else}}
+              <span class="badge zn-fin-badge-pending">Pending</span>
+              {{/ifEquals}}
+              {{/if}}
+            </td>
+            <td>
+              {{#if this.feeDeadline}}
+              <span class="d-block fw-semibold">{{formatDate this.feeDeadline}}</span>
+              {{#if this.autoDenyOnDeadline}}
+              <span class="badge zn-fin-badge-pending mt-1">Auto-Deny On</span>
+              {{/if}}
+              {{else}}
+              <span class="text-muted small d-block">No deadline</span>
+              {{/if}}
+              <small class="text-muted d-block mt-1">
+                Reminders: {{this.reminderCount}}{{#if this.lastReminderSentAt}} · {{formatDate
+                this.lastReminderSentAt}}{{/if}}
+              </small>
+            </td>
+            <td>
+              {{#if this.feeAccessDenied}}
+              <span class="badge bg-danger">Access Denied</span>
+              {{#if this.feeAccessReason}}
+              <small class="d-block text-muted" style="max-width:160px;">{{this.feeAccessReason}}</small>
+              {{/if}}
+              {{else}}
+              <span class="badge zn-fin-badge-paid">Active</span>
+              {{/if}}
+            </td>
+            <td>
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm zn-fin-btn-outline btn-view-payments"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-name="{{this.courseName}}">
+                  History ({{this.paymentCount}})
+                </button>
+                {{#unless this.removedFromCourse}}
+                {{#if (or ../canRecordPayments ../isSuperuser)}}
+                <button type="button" class="btn btn-sm zn-fin-btn-primary btn-record-payment"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}">
+                  Record Pay
+                </button>
+                {{#if (gt this.pendingAmount 0)}}
+                <button type="button" class="btn btn-sm zn-fin-btn-yellow btn-pay-full-ledger"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}"
+                  data-currency="{{this.currency}}">
+                  All Fees Paid
+                </button>
+                {{/if}}
+                {{/if}}
+                {{#if (or ../canManageCoursePricing ../canRecordPayments ../isSuperuser)}}
+                <button type="button" class="btn btn-sm zn-fin-btn-yellow btn-adjust-discount"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-fee="{{this.courseFee}}" data-paid="{{this.paidAmount}}"
+                  data-discount="{{this.discount}}">
+                  Discount
+                </button>
+                {{/if}}
+                {{#if (or ../canEnforceFeeAccess ../canRecordPayments ../isSuperuser)}}
+                <button type="button" class="btn btn-sm zn-fin-btn-outline btn-set-deadline"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-name="{{this.courseName}}"
+                  data-deadline="{{#if this.feeDeadline}}{{formatDate this.feeDeadline}}{{/if}}"
+                  data-auto-deny="{{this.autoDenyOnDeadline}}">
+                  Set Deadline
+                </button>
+                {{#if (gt this.pendingAmount 0)}}
+                {{#if this.feeDeadline}}
+                <button type="button" class="btn btn-sm zn-fin-btn-outline btn-send-reminder"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-name="{{this.courseName}}" data-deadline="{{formatDate this.feeDeadline}}">
+                  Send Reminder
+                </button>
+                {{/if}}
+                {{/if}}
+                {{/if}}
+                {{#if (or ../canEnforceFeeAccess ../isSuperuser)}}
+                {{#if this.feeAccessDenied}}
+                <button type="button" class="btn btn-sm zn-fin-btn-primary btn-restore-fee-access"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-name="{{this.courseName}}">
+                  Restore Access
+                </button>
+                {{else}}
+                <button type="button" class="btn btn-sm btn-outline-danger btn-deny-fee-access"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}">
+                  Deny Access
+                </button>
+                {{/if}}
+                <button type="button" class="btn btn-sm btn-outline-danger btn-remove-from-course"
+                  data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                  data-course-name="{{this.courseName}}">
+                  Remove from Course
+                </button>
+                {{/if}}
+                {{/unless}}
+              </div>
+            </td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+      {{else}}
+      <div class="text-center py-5 text-muted">No student fee ledgers match your filters.</div>
+      {{/if}}
+      {{/if}}
+
+      {{#if (gt pagination.totalPages 1)}}
+      <div class="d-flex justify-content-between align-items-center mt-3 pt-3"
+        style="border-top:1px solid var(--border);">
+        <small class="text-muted">Page {{pagination.page}} of {{pagination.totalPages}} ({{pagination.total}}
+          records)</small>
+        <div class="d-flex gap-2">
+          {{#if pagination.hasPrev}}
+          <a href="/finance/students?viewMode={{viewMode}}&page={{pagination.prevPage}}&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
+            class="btn btn-sm zn-fin-btn-outline">Previous</a>
+          {{/if}}
+          {{#if pagination.hasNext}}
+          <a href="/finance/students?viewMode={{viewMode}}&page={{pagination.nextPage}}&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
+            class="btn btn-sm zn-fin-btn-outline">Next</a>
+          {{/if}}
+        </div>
+      </div>
+      {{/if}}
+    </div>
+  </div>
+
+  <!-- RECORD PAYMENT MODAL -->
+  <div class="modal fade" id="recordPaymentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        <form id="recordPaymentForm">
+          <input type="hidden" id="payLedgerId" value="">
+          <div class="modal-header" style="border-bottom:1px solid var(--border);">
+            <h5 class="modal-title">Record Payment</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="small text-muted mb-3" id="payStudentSummary"></p>
+            <div class="mb-3">
+              <label for="payAmountInput" class="form-label">Amount * (Max pending: <span
+                  id="payMaxPending">0</span>)</label>
+              <input type="number" step="0.01" min="0.01" id="payAmountInput" class="form-control" required>
             </div>
-          </td>
-        </tr>
-        {{/each}}
-      </tbody>
-    </table>
-
-    {{#if (gt pagination.totalPages 1)}}
-    <div class="d-flex justify-content-between align-items-center mt-3 pt-3"
-      style="border-top:1px solid var(--border);">
-      <small class="text-muted">Page {{pagination.page}} of {{pagination.totalPages}} ({{pagination.total}}
-        records)</small>
-      <div class="d-flex gap-2">
-        {{#if pagination.hasPrev}}
-        <a href="/finance/students?page={{pagination.prevPage}}&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
-          class="btn btn-sm btn-outline-secondary">Previous</a>
-        {{/if}}
-        {{#if pagination.hasNext}}
-        <a href="/finance/students?page={{pagination.nextPage}}&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
-          class="btn btn-sm btn-outline-secondary">Next</a>
-        {{/if}}
+            <div class="mb-3">
+              <label for="payMethodSelect" class="form-label">Payment Method</label>
+              <select id="payMethodSelect" class="form-select form-control">
+                {{#each paymentMethods}}
+                <option value="{{this}}">{{this}}</option>
+                {{/each}}
+              </select>
+            </div>
+            <div class="mb-3">
+              <label for="payReferenceInput" class="form-label">Transaction Reference</label>
+              <input type="text" id="payReferenceInput" class="form-control" maxlength="100"
+                placeholder="Receipt / UTR / Ref #">
+            </div>
+            <div class="mb-2">
+              <label for="payNoteInput" class="form-label">Note</label>
+              <textarea id="payNoteInput" class="form-control" rows="2" maxlength="300"></textarea>
+            </div>
+          </div>
+          <div class="modal-footer" style="border-top:1px solid var(--border);">
+            <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn zn-fin-btn-primary">Submit Payment</button>
+          </div>
+        </form>
       </div>
     </div>
-    {{/if}}
-    {{else}}
-    <div class="text-center py-5 text-muted">No student fee ledgers match your filters.</div>
-    {{/if}}
   </div>
-</div>
 
-<!-- RECORD PAYMENT MODAL -->
-<div class="modal fade" id="recordPaymentModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
-      <form id="recordPaymentForm">
-        <input type="hidden" id="payLedgerId" value="">
-        <div class="modal-header" style="border-bottom:1px solid var(--border);">
-          <h5 class="modal-title">Record Payment</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <p class="small text-muted mb-3" id="payStudentSummary"></p>
-          <div class="mb-3">
-            <label for="payAmountInput" class="form-label">Amount * (Max pending: <span
-                id="payMaxPending">0</span>)</label>
-            <input type="number" step="0.01" min="0.01" id="payAmountInput" class="form-control" required>
+  <!-- ADJUST DISCOUNT MODAL -->
+  <div class="modal fade" id="adjustDiscountModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        <form id="adjustDiscountForm">
+          <input type="hidden" id="discountLedgerId" value="">
+          <div class="modal-header" style="border-bottom:1px solid var(--border);">
+            <h5 class="modal-title">Adjust Discount: <span id="discountStudentName"></span></h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
-          <div class="mb-3">
-            <label for="payMethodSelect" class="form-label">Payment Method</label>
-            <select id="payMethodSelect" class="form-select form-control">
-              {{#each paymentMethods}}
-              <option value="{{this}}">{{this}}</option>
-              {{/each}}
-            </select>
+          <div class="modal-body">
+            <p class="small text-muted mb-3" id="discountConstraintsNote"></p>
+            <div class="mb-3">
+              <label for="discountAmountInput" class="form-label">Discount Amount *</label>
+              <input type="number" step="0.01" min="0" id="discountAmountInput" class="form-control" required>
+            </div>
+            <div class="mb-2">
+              <label for="discountNoteInput" class="form-label">Reason / Note</label>
+              <textarea id="discountNoteInput" class="form-control" rows="2" maxlength="300"></textarea>
+            </div>
           </div>
-          <div class="mb-3">
-            <label for="payReferenceInput" class="form-label">Transaction Reference</label>
-            <input type="text" id="payReferenceInput" class="form-control" maxlength="100"
-              placeholder="Receipt / UTR / Ref #">
+          <div class="modal-footer" style="border-top:1px solid var(--border);">
+            <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn zn-fin-btn-yellow">Apply Discount</button>
           </div>
-          <div class="mb-2">
-            <label for="payNoteInput" class="form-label">Note</label>
-            <textarea id="payNoteInput" class="form-control" rows="2" maxlength="300"></textarea>
-          </div>
-        </div>
-        <div class="modal-footer" style="border-top:1px solid var(--border);">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-warning fw-bold">Submit Payment</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
-
-<!-- ADJUST DISCOUNT MODAL -->
-<div class="modal fade" id="adjustDiscountModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
-      <form id="adjustDiscountForm">
-        <input type="hidden" id="discountLedgerId" value="">
-        <div class="modal-header" style="border-bottom:1px solid var(--border);">
-          <h5 class="modal-title">Adjust Discount: <span id="discountStudentName"></span></h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <p class="small text-muted mb-3" id="discountConstraintsNote"></p>
-          <div class="mb-3">
-            <label for="discountAmountInput" class="form-label">Discount Amount *</label>
-            <input type="number" step="0.01" min="0" id="discountAmountInput" class="form-control" required>
-          </div>
-          <div class="mb-2">
-            <label for="discountNoteInput" class="form-label">Reason / Note</label>
-            <textarea id="discountNoteInput" class="form-control" rows="2" maxlength="300"></textarea>
-          </div>
-        </div>
-        <div class="modal-footer" style="border-top:1px solid var(--border);">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-info fw-bold">Apply Discount</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
-
-<!-- PAYMENT HISTORY MODAL -->
-<div class="modal fade" id="paymentHistoryModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg">
-    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
-      <div class="modal-header" style="border-bottom:1px solid var(--border);">
-        <h5 class="modal-title">Payment History: <span id="historyTitle"></span></h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </form>
       </div>
-      <div class="modal-body" id="paymentHistoryBody"></div>
     </div>
   </div>
-</div>
 
-<script id="financeLedgersPayload" type="application/json">{{{safeJson ledgers}}}</script>
-<script>
-  document.addEventListener('DOMContentLoaded', function () {
-    var ledgers = [];
+  <!-- PAYMENT HISTORY MODAL -->
+  <div class="modal fade" id="paymentHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        <div class="modal-header" style="border-bottom:1px solid var(--border);">
+          <h5 class="modal-title">Payment History: <span id="historyTitle"></span></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" id="paymentHistoryBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <script id="financeLedgersPayload" type="application/json">{{{safeJson ledgers}}}</script>
+  <script id="financeStudentsPayload" type="application/json">{{{safeJson students}}}</script>
+  <script>
+  document.addEventListener('DOMContentLo      ', function () {
+       ar led         [];
     try {
-      ledgers = JSON.parse(document.getElementById('financeLedgersPayload')?.textContent || '[]');
-    } catch (e) {
-      ledgers = [];
+      ledgers = JSON.parse(document.getElementById('financeLedgersPayload')?.t      ontent || '[]'         } catch (e) {              gers = [];
     }
-    var ledgerMap = new Map();
-    if (Array.isArray(ledgers)) {
-      ledgers.forEach(function (l) {
-        if (l && l._id) ledgerMap.set(String(l._id), l);
+    var s      ntsSum         [];
+    try {
+      studentsSummary = JSON.parse(document.getElementById('financeStudentsPayload')?.t      ontent || '[]'         } catch (e) {
+      s      nt      mary = [];
+    }
+    var studentSum      Map = new Map();
+    if (Array.isArray        ntsSummary)) {
+      studentsSummary.fo          nction (s) {
+        if (s && s.studentId) studentSummaryMap.set(Stri        tude      ),      
+      });
+    }
+    var le      Map = new Map();
+    if (Array        ay(ledgers)) {
+      ledgers.fo          nction (l) {
+        if (l && l._id) ledgerMap.se        ng(l      ),             });
+    }
+
+    var payModal = document.getElementById('r      dPaymentModal');
+    var payForm = document.getElementById('      rdPaymentForm');
+    document.querySelectorAll('.btn-record-payment').forE        nction (btn) {
+      btn.addEventListener('c          unction () {
+        var pending = btn.dat          ding || '0';
+        document.getElementById('payLedgerId').value = btn.dat          gerId || '';
+        document.getElementById('payStudentSummary').textContent = (btn.dataset.studentName || '') + ' — ' + (btn.datase          Name || '');
+        document.getElementById('payMaxPending').te          t = pending;
+        var amountEl = document.getElementByI          ountInput');
+        amoun          e = pending;
+        amo          x = pending;
+        document.getElementById('payReferenc          .value = '';
+        document.getElementById('payNot          .value = '';
+        if (window.bootstrap?.            ayModal) {
+          window.bootstrap.Modal.getOrCreateInstan          da        w();                     });
+    });        if (payForm) {
+      payForm.addEventListener('sub          nction (e) {
+                 ntDefault();
+        var ledgerId = document.getElementById('          rId').value;
+        fetch('/finance/students/' + encodeURIComponent(l             '/pay', {
+                 d: 'POST',
+              aders: {
+            'Content-Type':              n/json',
+            'Accept':              n/json',
+            'X-CSRF-Token': window.getCsrfToken ? window            ken                    },
+          bo              ingify({
+            amount: document.getElementById('pay              ).value,
+            method: document.getElementById('payM              ).value,
+            reference: document.getElementById('payRef              ).value,
+            note: document.getElementById('            ut'                                 })
+          .then(function (r) {            json(); })
+          .th              (data) {
+                            ess) {
+              return Swal.fire({ icon: 'error', title: 'Payment Failed', text: data.message || 'Unable to               nt                     }
+            windo            .re                    })
+                        ion () {
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while rec            ment        
+                        });
+    }
+
+    var discModal = document.getElementById('ad      DiscountModal');
+    var discForm = document.getElementById('a      tDiscountForm');
+    document.querySelectorAll('.btn-adjust-discount').forE        nction (btn) {
+      btn.addEventListener('c          unction () {
+        var fee = Number(btn.data          seFee || 0);
+        var paid = Number(btn          .paid || 0);
+        var maxDisc = Math.max(0, Math.round((fee -           100) / 100);
+        document.getElementById('discountLedgerId').value = btn.dat          gerId || '';
+        document.getElementById('discountStudentName').textContent = btn.datase          tName || '';
+        document.getElementById('discountConstraintsNote').textContent = 'Course Fee: ' + fee + ', Paid: ' + paid + ', Max Di          ' + maxDisc;
+        var discInput = document.getElementById('di          ountInput');
+        discInput.value = btn.data          ount || '0';
+        discInput.ma          ng(maxDisc);
+        document.getElementById('discountNot          .value = '';
+        if (window.bootstrap?.M            scModal) {
+          window.bootstrap.Modal.getOrCreateInstanc          da        w();                     });
+    });
+        f (discForm) {
+      discForm.addEventListener('sub          nction (e) {
+                 ntDefault();
+        var ledgerId = document.getElementById('disco          rId').value;
+        fetch('/finance/students/' + encodeURIComponent(ledger            scount', {
+                 d: 'POST',
+              aders: {
+            'Content-Type':              n/json',
+            'Accept':              n/json',
+            'X-CSRF-Token': window.getCsrfToken ? window            ken                    },
+          bo              ingify({
+            discount: document.getElementById('discount              ).value,
+            note: document.getElementById('disco            ut'                                 })
+          .then(function (r) {            json(); })
+          .th              (data) {
+                            ess) {
+              return Swal.fire({ icon: 'error', title: 'Discount Failed', text: data.message || 'Unable to               nt                     }
+            windo            .re                    })
+                        ion () {
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while upd            ount        
+                        });
+    }
+
+    var historyModal = document.getElementById('pa      tHistoryModal');
+    var historyBody = document.getElementById('p      ntHistoryBody');
+    document.querySelectorAll('.btn-view-payments').forE        nction (btn) {
+      btn.addEventListener('c          unction () {
+        var id = btn.dat          gerId || '';
+        var ledger           Map.get(id);
+        document.getElementById('historyTitle').textContent = (btn.dataset.studentName || '') + ' — ' + (btn.datase          Name || '');
+        historyBod          ntent = '';
+
+        var payments = Array.isArray(ledger?.payments) ? l          yments : [];
+        if             .length) {
+          var empty = document            ment('p');
+          empty.className             ted mb-0';
+          empty.textContent = 'No paym            ded yet.';
+          historyBody          hild(empt              } else {
+          var list = document.c            nt('div');
+          list.className = 'list-grou            up-flush';
+          payments.fo              on (p) {
+            var row = document.c              ('div');
+            row.className               p-item';
+            row.style.backgro              parent';
+            row.style.co              -text)';
+            row.style.borderColor              rder)';
+
+            var top = document.c              ('div');
+            top.className = 'd-flex justi              etween';
+            var amt = document.crea              trong');
+            amt.textContent = (ledger?.currency || 'INR') + ' ' + String(p.amount || 0) + ' (' + String(p.meth              ) + ')';
+            var dt = document.cre              small');
+            dt.class              -muted';
+            dt.textContent = p.paidAt ? new Date(p.paidAt).to              () : '';
+            t              ld(amt);
+            t              ld(dt);
+
+            var meta = document.c              ('div');
+            meta.className =              -muted';
+            meta.textContent = 'Ref: ' + (p.reference || '—') + (p.note ? ' · ' + p.note : '') + ' · Recorded by: ' + (p.recordedBy              ance');
+
+            r              ld(top);
+            ro              d(meta);
+            li            hild                   });
+          historyBod          Chi          ;
+        }
+
+        if (window.bootstrap?.Moda            ryModal) {
+          window.bootstrap.Modal.getOrCreateInstance(h          da        w();                     });
+    });
+
+    var denyModal = document.getElementById      nyAccessModal');
+    var denyForm = document.getElementByI      enyAccessForm');
+    document.querySelectorAll('.btn-deny-fee-access').forE        nction (btn) {
+      btn.addEventListener('c          unction () {
+        document.getElementById('denyLedgerId').value = btn.dat          gerId || '';
+        document.getElementById('denyStudentSum            tContent =
+          (btn.dataset.studentName || '') + ' — ' + (btn.dataset.courseName || '') + ' (Pending: ' + (btn.dataset.pe           '0') + ')';
+        document.getElementById('denyReasonInput').value = 'Pending           ee balance';
+        if (window.bootstrap?.M            nyModal) {
+          window.bootstrap.Modal.getOrCreateInstanc          da        w();                     });
+    });
+        f (denyForm) {
+      denyForm.addEventListener('sub          nction (e) {
+                 ntDefault();
+        var ledgerId = document.getElementById('d          rId').value;
+        fetch('/finance/students/' + encodeURIComponent(ledg            access', {
+                 d: 'POST',
+              aders: {
+            'Content-Type':              n/json',
+            'Accept':              n/json',
+            'X-CSRF-Token': window.getCsrfToken ? window            ken                    },
+          bo              ingify({
+                   d: true,
+            reason: document.getElementById('den            ut'                                 })
+          .then(function (r) {            json(); })
+          .th              (data) {
+                            ess) {
+              return Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Unable               ss                     }
+            windo            .re                    })
+                        ion () {
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while u            cess        
+                        });
+    }
+
+    document.querySelectorAll('.btn-restore-fee-access').forE        nction (btn) {
+      btn.addEventListener('c          unction () {
+        var ledgerId = btn.dat          gerId || '';
+        var studentName = btn.dataset.studentNam          is student';            wal.fire({
+          title: 'Restore access for '             ame + '?',
+          text: 'The student will regain acce             course.',
+                   question',
+          sho            ton: true,
+          confirmButtonTe          tore Access'
+        }).then            (result) {
+          if (!result.            d) return;
+          fetch('/finance/students/' + encodeURIComponent(ledg              cess', {
+                      'POST',
+                  ers: {
+              'Content-Type':                json',
+              'Accept':                json',
+              'X-CSRF-Token': window.getCsrfToken ? window              n()                    },
+            body: JSON.stringify({ denied: false, reason: 'Restored            e t                    })
+            .then(function (r) {              on(); })
+            .th                ata) {
+                                s) {
+                return Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Unable to                 .'                     }
+              windo              elo                    })
+                            n () {
+              Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while re              ss.'                      );
+          })          });
+    });
+
+    // Student course breakdown modal      l Students view)
+    var studentCoursesModal = document.getElementById('st      tCoursesModal');
+    var studentCoursesBody = document.getElementById('s      ntCoursesBody');
+    document.querySelectorAll('.btn-view-student-courses').forE        nction (btn) {
+      btn.addEventListener('c          unction () {
+        var sId = btn.data          entId || '';
+        var summary = student          ap.get(sId);
+        document.getElementById('studentCoursesTitle').textContent = btn.dataset.stude          | 'Student';
+        studentCoursesBod          ntent = '';
+
+        var list = Array.isArray(summary?.courseSummaries) ? summary.c          maries : [];
+                   .length) {
+          var empty = document            ment('p');
+          empty.className             ted mb-0';
+          empty.textContent = 'No course             ailable.';
+          studentCoursesBody          hild(empt              } else {
+          var group = document.c            nt('div');
+          group.className = 'list-grou            up-flush';
+          list.fo              on (c) {
+            var item = document.c              ('div');
+            item.className               p-item';
+            item.style.backgro              parent';
+            item.style.co              -text)';
+            item.style.borderColor              rder)';
+
+            var header = document.c              ('div');
+            header.className = 'd-flex justify-content-between               center';
+            var title = document.crea              trong');
+            title.textContent = String(c.cour              ourse');
+            var statusPill = document.cr              'span');
+            statusPill.className =                'paid'
+              ? 'badg                -paid'
+              : (c.status === 'partial' ? 'badge zn-fin-badge-partial' : 'badge zn-              nding');
+            statusPill.textContent = String(c.status || 'pend              rCase();
+            header              (title);
+            header.appen              sPill);
+
+            var meta = document.c              ('div');
+            meta.className = 'sma              d mt-1';
+            meta.textContent = (c.currency || 'INR') + ' Net: ' + S                 || 0)
+              + ' · Paid: ' + Strin                 || 0)
+              + ' · Pending: ' + String(c                 || 0)
+              + (c.feeAccessDenied ? ' · Ac               : '');
+
+            item.              header);
+            ite              d(meta);
+            grou            ild(                   });
+          studentCoursesBody          hil          ;
+        }
+
+        if (window.bootstrap?.Modal && st            esModal) {
+          window.bootstrap.Modal.getOrCreateInstance(studentC          da        w();                     });
+    });
+
+    // Full-settlement confirmation modal (Course-Wise &       Students views)
+    var settleModal = document.getElementById      ttleFullModal');
+    var settleForm = document.getElementByI      ettleFullForm');
+    document.querySelectorAll('.btn-pay-full-ledger').forE        nction (btn) {
+      btn.addEventListener('c          unction () {
+        document.getElementById('settl            ').value =
+          '/finance/students/' + encodeURIComponent(btn.dataset.ledgerId |          '/pay-full';
+        document.getElementById('settleFullTitle').textContent = 'Confirm All           d (Course)';
+        document.getElementById('settleFullSum            tContent =
+          (btn.dataset.studentName || 'Student') + ' — ' + (btn.dataset.cou             'Course')
+          + ' · Remaining Pending: ' + (btn.dataset.currency || 'INR') + ' ' + (btn.data          ing || '0');
+        document.getElementById('settleMethodSelect').value           settlement';
+        document.getElementById('settleReferenc          .value = '';
+        document.getElementById('settleNoteInput').value = 'M          id in full';
+        if (window.bootstrap?.Mod            leModal) {
+          window.bootstrap.Modal.getOrCreateInstance(          da        w();                     });
+    });
+
+    document.querySelectorAll('.btn-pay-all-student').forE        nction (btn) {
+      btn.addEventListener('c          unction () {
+        document.getElementById('settl            ').value =
+          '/finance/students/student/' + encodeURIComponent(btn.dataset.studentId            '/pay-all';
+        document.getElementById('settleFullTitle').textContent = 'Confirm All F           (Student)';
+        document.getElementById('settleFullSum            tContent =
+          (btn.dataset.studentName || 'Student') + ' (' + (btn.dataset.            nt || '0')
+          + ' course(s)) · Total Pending: ' + (btn.dataset.currency || 'INR') + ' ' + (btn.data          ing || '0');
+        document.getElementById('settleMethodSelect').value           settlement';
+        document.getElementById('settleReferenc          .value = '';
+        document.getElementById('settleNoteInput').value = 'All cours          arked paid';
+        if (window.bootstrap?.Mod            leModal) {
+          window.bootstrap.Modal.getOrCreateInstance(          da        w();                     });
+    });
+
+         (settleForm) {
+      settleForm.addEventListener('sub          nction (e) {
+                 ntDefault();
+        var targetUrl = document.getElementById('sett          Url').value;
+        if           Url) return;
+                  rgetUrl, {
+                 d: 'POST',
+              aders: {
+            'Content-Type':              n/json',
+            'Accept':              n/json',
+            'X-CSRF-Token': window.getCsrfToken ? window            ken                    },
+          bo              ingify({
+            method: document.getElementById('settleM              ).value,
+            reference: document.getElementById('settleRef              ).value,
+            note: document.getElementById('set            ut'                                 })
+          .then(function (r) {            json(); })
+          .th              (data) {
+                            ess) {
+              return Swal.fire({ icon: 'error', title: 'Settlement Failed', text: data.message || 'Unable               es                     }
+            windo            .re                    })
+                        ion () {
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while            fees        
+               );
       });
     }
 
-    var payModal = document.getElementById('recordPaymentModal');
-    var payForm = document.getElementById('recordPaymentForm');
-    document.querySelectorAll('.btn-record-payment').forEach(function (btn) {
+    // Set fee deadline & auto-deny modal
+    var deadlineModal ment.getElementById('feeDeadlineModal');
+    var deadlineForm = document.getElementById('feeDeadlineForm');
+    document.querySelectorAll('.btn-set-deadline').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var pending = btn.dataset.pending || '0';
-        document.getElementById('payLedgerId').value = btn.dataset.ledgerId || '';
-        document.getElementById('payStudentSummary').textContent = (btn.dataset.studentName || '') + ' — ' + (btn.dataset.courseName || '');
-        document.getElementById('payMaxPending').textContent = pending;
-        var amountEl = document.getElementById('payAmountInput');
-        amountEl.value = pending;
-        amountEl.max = pending;
-        document.getElementById('payReferenceInput').value = '';
-        document.getElementById('payNoteInput').value = '';
-        if (window.bootstrap?.Modal && payModal) {
-          window.bootstrap.Modal.getOrCreateInstance(payModal).show();
+        document.getElementById('deadlineLedgerId').value = btn.dataset.ledgerId || '';
+        document.getElementById('deadlineStudentSummary').textContent =
+          (btn.dataset.studentName || 'Student') + ' — ' + (btn.dataset.courseName || 'Course');
+        document.getElementById('deadlineDateInput').value = btn.dataset.deadline || '';
+        document.getElementById('deadlineAutoDenyInput').checked = btn.dataset.autoDeny === 'true';
+        if (window.bootstrap?.Modal && deadlineModal) {
+          window.bootstrap.Modal.getOrCreateInstance(deadlineModal).show();
         }
       });
     });
 
-    if (payForm) {
-      payForm.addEventListener('submit', function (e) {
+    var clearDeadlineBtn = document.getElementById('clearDeadlineBtn');
+    if (clearDeadlineBtn) {
+      clearDeadlineBtn.addEventListener('click', function () {
+        document.getElementById('deadlineDateInput').value = '';
+        document.getElementById('deadlineAutoDenyInput').checked = false;
+      });
+    }
+
+    if (deadlineForm) {
+      deadlineForm.addEventListener('submit', function (e) {
         e.preventDefault();
-        var ledgerId = document.getElementById('payLedgerId').value;
-        fetch('/finance/students/' + encodeURIComponent(ledgerId) + '/pay', {
+        var ledgerId = document.getElementById('deadlineLedgerId').value;
+        fetch('/finance/students/' + encodeURIComponent(ledgerId) + '/deadline', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -341,228 +811,303 @@
             'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
           },
           body: JSON.stringify({
-            amount: document.getElementById('payAmountInput').value,
-            method: document.getElementById('payMethodSelect').value,
-            reference: document.getElementById('payReferenceInput').value,
-            note: document.getElementById('payNoteInput').value
+            feeDeadline: document.getElementById('deadlineDateInput').value || null,
+            autoDenyOnDeadline: document.getElementById('deadlineAutoDenyInput').checked
           })
         })
           .then(function (r) { return r.json(); })
           .then(function (data) {
             if (!data.success) {
-              return Swal.fire({ icon: 'error', title: 'Payment Failed', text: data.message || 'Unable to record payment.' });
+              return Swal.fire({ icon: 'error', title: 'Deadline Error', text: data.message || 'Unable to save deadline.' });
             }
             window.location.reload();
           })
           .catch(function () {
-            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while recording payment.' });
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while saving fee deadline.' });
           });
       });
     }
 
-    var discModal = document.getElementById('adjustDiscountModal');
-    var discForm = document.getElementById('adjustDiscountForm');
-    document.querySelectorAll('.btn-adjust-discount').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var fee = Number(btn.dataset.courseFee || 0);
-        var paid = Number(btn.dataset.paid || 0);
-        var maxDisc = Math.max(0, Math.round((fee - paid) * 100) / 100);
-        document.getElementById('discountLedgerId').value = btn.dataset.ledgerId || '';
-        document.getElementById('discountStudentName').textContent = btn.dataset.studentName || '';
-        document.getElementById('discountConstraintsNote').textContent = 'Course Fee: ' + fee + ', Paid: ' + paid + ', Max Discount: ' + maxDisc;
-        var discInput = document.getElementById('discountAmountInput');
-        discInput.value = btn.dataset.discount || '0';
-        discInput.max = String(maxDisc);
-        document.getElementById('discountNoteInput').value = '';
-        if (window.bootstrap?.Modal && discModal) {
-          window.bootstrap.Modal.getOrCreateInstance(discModal).show();
-        }
-      });
-    });
-
-    if (discForm) {
-      discForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var ledgerId = document.getElementById('discountLedgerId').value;
-        fetch('/finance/students/' + encodeURIComponent(ledgerId) + '/discount', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
-          },
-          body: JSON.stringify({
-            discount: document.getElementById('discountAmountInput').value,
-            note: document.getElementById('discountNoteInput').value
-          })
-        })
-          .then(function (r) { return r.json(); })
-          .then(function (data) {
-            if (!data.success) {
-              return Swal.fire({ icon: 'error', title: 'Discount Failed', text: data.message || 'Unable to apply discount.' });
-            }
-            window.location.reload();
-          })
-          .catch(function () {
-            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while updating discount.' });
-          });
-      });
-    }
-
-    var historyModal = document.getElementById('paymentHistoryModal');
-    var historyBody = document.getElementById('paymentHistoryBody');
-    document.querySelectorAll('.btn-view-payments').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.dataset.ledgerId || '';
-        var ledger = ledgerMap.get(id);
-        document.getElementById('historyTitle').textContent = (btn.dataset.studentName || '') + ' — ' + (btn.dataset.courseName || '');
-        historyBody.textContent = '';
-
-        var payments = Array.isArray(ledger?.payments) ? ledger.payments : [];
-        if (!payments.length) {
-          var empty = document.createElement('p');
-          empty.className = 'text-muted mb-0';
-          empty.textContent = 'No payments recorded yet.';
-          historyBody.appendChild(empty);
-        } else {
-          var list = document.createElement('div');
-          list.className = 'list-group list-group-flush';
-          payments.forEach(function (p) {
-            var row = document.createElement('div');
-            row.className = 'list-group-item';
-            row.style.background = 'transparent';
-            row.style.color = 'var(--text)';
-            row.style.borderColor = 'var(--border)';
-
-            var top = document.createElement('div');
-            top.className = 'd-flex justify-content-between';
-            var amt = document.createElement('strong');
-            amt.textContent = (ledger?.currency || 'INR') + ' ' + String(p.amount || 0) + ' (' + String(p.method || 'cash') + ')';
-            var dt = document.createElement('small');
-            dt.className = 'text-muted';
-            dt.textContent = p.paidAt ? new Date(p.paidAt).toLocaleString() : '';
-            top.appendChild(amt);
-            top.appendChild(dt);
-
-            var meta = document.createElement('div');
-            meta.className = 'small text-muted';
-            meta.textContent = 'Ref: ' + (p.reference || '—') + (p.note ? ' · ' + p.note : '') + ' · Recorded by: ' + (p.recordedByName || 'Finance');
-
-            row.appendChild(top);
-            row.appendChild(meta);
-            list.appendChild(row);
-          });
-          historyBody.appendChild(list);
-        }
-
-        if (window.bootstrap?.Modal && historyModal) {
-          window.bootstrap.Modal.getOrCreateInstance(historyModal).show();
-        }
-      });
-    });
-
-    var denyModal = document.getElementById('denyAccessModal');
-    var denyForm = document.getElementById('denyAccessForm');
-    document.querySelectorAll('.btn-deny-fee-access').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        document.getElementById('denyLedgerId').value = btn.dataset.ledgerId || '';
-        document.getElementById('denyStudentSummary').textContent =
-          (btn.dataset.studentName || '') + ' — ' + (btn.dataset.courseName || '') + ' (Pending: ' + (btn.dataset.pending || '0') + ')';
-        document.getElementById('denyReasonInput').value = 'Pending course fee balance';
-        if (window.bootstrap?.Modal && denyModal) {
-          window.bootstrap.Modal.getOrCreateInstance(denyModal).show();
-        }
-      });
-    });
-
-    if (denyForm) {
-      denyForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var ledgerId = document.getElementById('denyLedgerId').value;
-        fetch('/finance/students/' + encodeURIComponent(ledgerId) + '/access', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
-          },
-          body: JSON.stringify({
-            denied: true,
-            reason: document.getElementById('denyReasonInput').value
-          })
-        })
-          .then(function (r) { return r.json(); })
-          .then(function (data) {
-            if (!data.success) {
-              return Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Unable to deny access.' });
-            }
-            window.location.reload();
-          })
-          .catch(function () {
-            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while updating access.' });
-          });
-      });
-    }
-
-    document.querySelectorAll('.btn-restore-fee-access').forEach(function (btn) {
+    // Send manual payment reminder
+    document.querySelectorAll('.btn-send-reminder').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var ledgerId = btn.dataset.ledgerId || '';
         var studentName = btn.dataset.studentName || 'this student';
+        var courseName = btn.dataset.courseName || 'this course';
         Swal.fire({
-          title: 'Restore access for ' + studentName + '?',
-          text: 'The student will regain access to this course.',
+          title: 'Send payment reminder?',
+          text: 'Send reminder to ' + studentName + ' for ' + courseName + ' (Deadline: ' + (btn.dataset.deadline || '—') + ').',
           icon: 'question',
           showCancelButton: true,
-          confirmButtonText: 'Restore Access'
+          confirmButtonText: 'Send Reminder'
         }).then(function (result) {
           if (!result.isConfirmed) return;
-          fetch('/finance/students/' + encodeURIComponent(ledgerId) + '/access', {
+          fetch('/finance/students/' + encodeURIComponent(ledgerId) + '/remind', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
               'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
             },
-            body: JSON.stringify({ denied: false, reason: 'Restored by finance team' })
+            body: JSON.stringify({ channel: 'email' })
           })
             .then(function (r) { return r.json(); })
             .then(function (data) {
               if (!data.success) {
-                return Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Unable to restore access.' });
+                return Swal.fire({ icon: 'error', title: 'Reminder Failed', text: data.message || 'Unable to send reminder.' });
               }
-              window.location.reload();
+              Swal.fire({ icon: 'success', title: 'Reminder Processed', text: data.message || 'Done.' })
+                .then(function () { window.location.reload(); });
             })
             .catch(function () {
-              Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while restoring access.' });
+              Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while sending reminder.' });
             });
         });
       });
     });
-  });
-</script>
 
-<!-- DENY COURSE ACCESS MODAL -->
-<div class="modal fade" id="denyAccessModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
-      <form id="denyAccessForm">
-        <input type="hidden" id="denyLedgerId" value="">
-        <div class="modal-header" style="border-bottom:1px solid var(--border);">
-          <h5 class="modal-title">Deny Course Access</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <p class="small text-muted mb-3" id="denyStudentSummary"></p>
-          <div class="mb-2">
-            <label for="denyReasonInput" class="form-label">Reason *</label>
-            <textarea id="denyReasonInput" class="form-control" rows="2" maxlength="500" required></textarea>
+    // Manual deadline & auto-deny cycle trigger
+    document.querySelectorAll('.btn-run-deadline-check').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        Swal.fire({
+          title: 'Run deadline & auto-deny check?',
+          text: 'Dispatches due active reminders and auto-denies course access on expired deadlines.',
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonText: 'Run Check'
+        }).then(function (result) {
+          if (!result.isConfirmed) return;
+          fetch('/finance/students/run-deadline-check', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
+            },
+            body: JSON.stringify({})
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              if (!data.success) {
+                return Swal.fire({ icon: 'error', title: 'Check Failed', text: data.message || 'Unable to run deadline check.' });
+              }
+              Swal.fire({ icon: 'success', title: 'Deadline Check Complete', text: data.message || 'Done.' })
+                .then(function () { window.location.reload(); });
+            })
+            .catch(function () {
+              Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while running deadline check.' });
+            });
+        });
+      });
+    });
+
+    // Mandatory-reason remove from course modal
+    var removeModal = document.getElementById('removeCourseModal');
+    var removeForm = document.getElementById('removeCourseForm');
+    var removeReasonInput = document.getElementById('removeCourseReasonInput');
+    var removeSubmitBtn = document.getElementById('removeCourseSubmitBtn');
+    var removeHintEl = document.getElementById('removeCourseReasonHint');
+
+    var syncRemoveReasonState = function () {
+      if (!removeReasonInput || !removeSubmitBtn) return false;
+      var len = removeReasonInput.value.trim().length;
+      var valid = len >= 10;
+      removeSubmitBtn.disabled = !valid;
+      if (removeHintEl) {
+        removeHintEl.textContent = valid
+          ? 'Reason ready (' + len + ' characters).'
+          : 'Enter at least 10 characters (' + len + '/10).';
+      }
+      return valid;
+    };
+
+    if (removeReasonInput) {
+      removeReasonInput.addEventListener('input', syncRemoveReasonState);
+    }
+
+    document.querySelectorAll('.btn-remove-from-course').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.getElementById('removeCourseLedgerId').value = btn.dataset.ledgerId || '';
+        document.getElementById('removeCourseSummary').textContent =
+          (btn.dataset.studentName || 'Student') + ' — ' + (btn.dataset.courseName || 'Course');
+        if (removeReasonInput) removeReasonInput.value = '';
+        syncRemoveReasonState();
+        if (window.bootstrap?.Modal && removeModal) {
+          window.bootstrap.Modal.getOrCreateInstance(removeModal).show();
+        }
+      });
+    });
+
+    if (removeForm) {
+      removeForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!syncRemoveReasonState()) return;
+        var ledgerId = document.getElementById('removeCourseLedgerId').value;
+        var reason = removeReasonInput ? removeReasonInput.value.trim() : '';
+        fetch('/finance/students/' + encodeURIComponent(ledgerId) + '/remove-course', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
+          },
+          body: JSON.stringify({ reason: reason })
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.success) {
+              return Swal.fire({ icon: 'error', title: 'Removal Failed', text: data.message || 'Unable to remove student from course.' });
+            }
+            window.location.reload();
+          })
+          .catch(function () {
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while removing student from course.' });
+          });
+      });
+    }
+  });
+  </script>
+
+  <!-- SET FEE DEADLINE MODAL -->
+  <div class="modal fade" id="feeDeadlineModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        <form id="feeDeadlineForm">
+          <input type="hidden" id="deadlineLedgerId" value="">
+          <div class="modal-header" style="border-bottom:1px solid var(--border);">
+            <h5 class="modal-title">Set Fee Payment Deadline</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
-        </div>
-        <div class="modal-footer" style="border-top:1px solid var(--border);">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-danger fw-bold">Confirm Deny Access</button>
-        </div>
-      </form>
+          <div class="modal-body">
+            <p class="small text-muted mb-3" id="deadlineStudentSummary"></p>
+            <div class="mb-3">
+              <label for="deadlineDateInput" class="form-label">Payment Deadline Date</label>
+              <input type="date" id="deadlineDateInput" class="form-control">
+              <small class="text-muted">Leave blank or click Clear to remove the deadline.</small>
+            </div>
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="deadlineAutoDenyInput">
+              <label class="form-check-label" for="deadlineAutoDenyInput">
+                Automatically deny course access after deadline if pending fees remain
+              </label>
+            </div>
+          </div>
+          <div class="modal-footer" style="border-top:1px solid var(--border);">
+            <button type="button" class="btn zn-fin-btn-outline me-auto" id="clearDeadlineBtn">Clear</button>
+            <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn zn-fin-btn-primary">Save Deadline</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
-</div>
+
+  <!-- STUDENT COURSES BREAKDOWN MODAL -->
+  <div class="modal fade" id="studentCoursesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        <div class="modal-header" style="border-bottom:1px solid var(--border);">
+          <h5 class="modal-title">Enrolled Course Fees: <span id="studentCoursesTitle"></span></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" id="studentCoursesBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM ALL FEES PAID MODAL -->
+  <div class="modal fade" id="settleFullModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        <form id="settleFullForm">
+          <input type="hidden" id="settleTargetUrl" value="">
+          <div class="modal-header" style="border-bottom:1px solid var(--border);">
+            <h5 class="modal-title" id="settleFullTitle">Confirm All Fees Paid</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="small text-muted mb-3" id="settleFullSummary"></p>
+            <div class="mb-3">
+              <label for="settleMethodSelect" class="form-label">Payment Method</label>
+              <select id="settleMethodSelect" class="form-select form-control">
+                {{#each paymentMethods}}
+                <option value="{{this}}">{{this}}</option>
+                {{/each}}
+              </select>
+            </div>
+            <div class="mb-3">
+              <label for="settleReferenceInput" class="form-label">Transaction Reference (optional)</label>
+              <input type="text" id="settleReferenceInput" class="form-control" maxlength="100"
+                placeholder="Receipt / UTR / Settlement Ref">
+            </div>
+            <div class="mb-2">
+              <label for="settleNoteInput" class="form-label">Settlement Note (optional)</label>
+              <textarea id="settleNoteInput" class="form-control" rows="2" maxlength="300"></textarea>
+            </div>
+            <small class="text-muted">This will settle remaining pending balances and automatically restore any
+              fee-pending course access holds.</small>
+          </div>
+          <div class="modal-footer" style="border-top:1px solid var(--border);">
+            <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn zn-fin-btn-yellow">Mark All Fees Paid</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- DENY COURSE ACCESS MODAL -->
+  <div class="modal fade" id="denyAccessModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        <form id="denyAccessForm">
+          <input type="hidden" id="denyLedgerId" value="">
+          <div class="modal-header" style="border-bottom:1px solid var(--border);">
+            <h5 class="modal-title">Deny Course Access</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="small text-muted mb-3" id="denyStudentSummary"></p>
+            <div class="mb-2">
+              <label for="denyReasonInput" class="form-label">Reason *</label>
+              <textarea id="denyReasonInput" class="form-control" rows="2" maxlength="500" required></textarea>
+            </div>
+          </div>
+          <div class="modal-footer" style="border-top:1px solid var(--border);">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-danger fw-bold">Confirm Deny Access</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- REMOVE STUDENT FROM COURSE MODAL -->
+  <div class="modal fade" id="removeCourseModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+        <form id="removeCourseForm">
+          <input type="hidden" id="removeCourseLedgerId" value="">
+          <div class="modal-header" style="border-bottom:1px solid var(--border);">
+            <h5 class="modal-title">Remove Student from Course</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="small text-muted mb-3" id="removeCourseSummary"></p>
+            <div class="mb-2">
+              <label for="removeCourseReasonInput" class="form-label">Mandatory Removal Reason *</label>
+              <textarea id="removeCourseReasonInput" class="form-control" rows="3" minlength="10" maxlength="500"
+                placeholder="Explain why the student is being removed from this course (minimum 10 characters)..."
+                required></textarea>
+              <small class="text-muted d-block mt-1" id="removeCourseReasonHint">Enter at least 10 characters (0/10).</small>
+            </div>
+            <small class="text-muted">Removes active enrollment in this course and archives the ledger while preserving payment history.</small>
+          </div>
+          <div class="modal-footer" style="border-top:1px solid var(--border);">
+            <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-danger fw-bold" id="removeCourseSubmitBtn" disabled>Confirm Removal</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>

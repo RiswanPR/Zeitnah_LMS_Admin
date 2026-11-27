@@ -80,37 +80,42 @@
         <button type="button" class="menu-btn" onclick="toggleFinanceSidebar()" aria-label="Toggle navigation">
             <i class="fa-solid fa-bars"></i>
         </button>
-        <div class="d-none d-md-flex align-items-center gap-2 text-muted" style="font-size:13px;font-weight:600;">
-            <i class="fa-solid fa-coins" style="color:var(--finance-accent);"></i>
-            <span>Finance &amp; Revenue Operations</span>
-        </div>
-    </div>
-
-    <div class="topbar-right">
-        <label class="theme-toggle-wrap">
-            <span>🌙</span>
-            <input type="checkbox" id="themeSwitch" onchange="toggleTheme()">
-            <div class="theme-toggle-slider"></div>
-            <span>☀️</span>
-        </label>
-
-        <div class="profile-box">
-            <div class="finance-chip-avatar topbar-avatar">
-                {{#if sessionFinance.Name}}{{sessionFinance.Name.[0]}}{{else}}F{{/if}}
-            </div>
-            <div>
-                <strong>{{#if sessionFinance.Name}}{{sessionFinance.Name}}{{else}}Finance{{/if}}</strong>
-                <small>{{#if sessionFinance.Email}}{{sessionFinance.Email}}{{else}}Finance Portal{{/if}}</small>
+            <div class="d-none d-md-flex align-items-center gap-2"
+                style="font-size:13px;font-weight:700;color:var(--text);">
+                <i class="fa-solid fa-coins" style="color:var(--finance-mint);"></i>
+                <span>Finance &amp; Revenue Operations</span>
             </div>
         </div>
-    </div>
+
+        <div class="topbar-right">
+            <label class="theme-toggle-wrap">
+                <span>🌙</span>
+                <input type="checkbox" id="themeSwitch" onchange="toggleTheme()">
+                <div class="theme-toggle-slider"></div>
+                <span>☀️</span>
+            </label>
+
+            <div class="profile-box">
+                <div class="finance-chip-avatar topbar-avatar">
+                    {{#if sessionFinance.Name}}{{sessionFinance.Name.[0]}}{{else}}F{{/if}}
+                </div>
+                <div>
+                    <strong>{{#if sessionFinance.Name}}{{sessionFinance.Name}}{{else}}Finance{{/if}}</strong>
+                    <small>{{#if sessionFinance.Email}}{{sessionFinance.Email}}{{else}}Finance Portal{{/if}}</small>
+                </div>
+            </div>
+        </div>
 </header>
 
 <style>
     :root {
         --sidebar-width: 280px;
-        --finance-accent: #f59e0b;
-        --finance-accent-2: #10b981;
+        --finance-navy: #12314c;
+        --finance-mint: #9fd5b2;
+        --finance-yellow: #f6ed4a;
+        --finance-white: #ffffff;
+        --finance-accent: #9fd5b2;
+        --finance-accent-2: #f6ed4a;
     }
 
     .finance-sidebar {
@@ -123,23 +128,23 @@
         display: flex;
         flex-direction: column;
         transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        background: var(--surface);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border-right: 1px solid var(--border);
-        box-shadow: var(--shadow);
+        background: var(--finance-navy);
+        color: var(--finance-white);
+        border-right: 1px solid rgba(159, 213, 178, 0.22);
+        box-shadow: 0 12px 32px rgba(18, 49, 76, 0.24);
     }
 
     .brand-area {
         padding: 24px 22px;
-        border-bottom: 1px solid var(--border);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     }
 
     .brand-link {
         display: flex;
         align-items: center;
         gap: 15px;
-        color: var(--text);
+        color: var(--finance-white);
+        text-decoration: none;
     }
 
     .brand-logo {
@@ -147,10 +152,10 @@
         height: 50px;
         object-fit: contain;
         border-radius: 12px;
-        background: var(--surface-2);
+        background: rgba(255, 255, 255, 0.08);
         padding: 5px;
-        border: 1px solid var(--border);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, .04);
+        border: 1px solid rgba(159, 213, 178, 0.25);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     }
 
     .brand-text h5 {
@@ -158,14 +163,15 @@
         font-size: 18px;
         font-weight: 850;
         letter-spacing: 0.8px;
-        color: var(--text);
+        color: var(--finance-white);
     }
 
     .brand-text small {
-        color: var(--finance-accent);
-        font-weight: 600;
+        color: var(--finance-yellow);
+        font-weight: 700;
         font-size: 11px;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
     }
 
     .finance-profile-chip {
@@ -173,16 +179,16 @@
         align-items: center;
         gap: 12px;
         padding: 16px 22px;
-        border-bottom: 1px solid var(--border);
-        background: rgba(245, 158, 11, 0.05);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(159, 213, 178, 0.08);
     }
 
     .finance-chip-avatar {
         width: 42px;
         height: 42px;
         border-radius: 50%;
-        background: linear-gradient(135deg, var(--finance-accent), #d97706);
-        color: #fff;
+        background: linear-gradient(135deg, var(--finance-mint), var(--finance-yellow));
+        color: var(--finance-navy);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -199,12 +205,12 @@
     .finance-chip-info strong {
         display: block;
         font-size: 13px;
-        color: var(--text);
+        color: var(--finance-white);
         font-weight: 700;
     }
 
     .finance-chip-info small {
-        color: var(--finance-accent);
+        color: var(--finance-mint);
         font-size: 11px;
         font-weight: 600;
     }
@@ -222,11 +228,12 @@
         padding: 12px 18px;
         margin: 5px 14px;
         border-radius: 12px;
-        color: var(--muted);
+        color: rgba(255, 255, 255, 0.78);
         font-weight: 600;
         font-size: 14px;
         transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         border: 1px solid transparent;
+        text-decoration: none;
     }
 
     .sidebar-nav a i {
@@ -236,21 +243,22 @@
     }
 
     .sidebar-nav a:hover {
-        background: rgba(245, 158, 11, 0.08);
-        color: var(--finance-accent);
-        border-color: rgba(245, 158, 11, 0.25);
+        background: rgba(159, 213, 178, 0.14);
+        color: var(--finance-mint);
+        border-color: rgba(159, 213, 178, 0.3);
     }
 
     .finance-sidebar .sidebar-nav a.active {
-        background: linear-gradient(135deg, var(--finance-accent), #d97706);
-        color: #fff !important;
+        background: var(--finance-mint);
+        color: var(--finance-navy) !important;
         border-color: transparent;
-        box-shadow: 0 8px 20px rgba(245, 158, 11, 0.25);
+        font-weight: 700;
+        box-shadow: 0 8px 20px rgba(159, 213, 178, 0.28);
     }
 
     .sidebar-footer {
         padding: 20px;
-        border-top: 1px solid var(--border);
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
     }
 
     .logout-btn {
@@ -261,18 +269,18 @@
         gap: 10px;
         padding: 12px;
         border-radius: 12px;
-        background: var(--surface-2);
-        color: var(--text);
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--finance-white);
         font-weight: 700;
         font-size: 14px;
-        border: 1px solid var(--border);
+        border: 1px solid rgba(159, 213, 178, 0.25);
         cursor: pointer;
         transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
     .logout-btn:hover {
-        background: var(--red);
-        color: #fff !important;
+        background: var(--finance-yellow);
+        color: var(--finance-navy) !important;
         border-color: transparent;
     }
 
@@ -287,7 +295,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        background: rgba(255, 255, 255, 0.01);
+        background: var(--surface);
         backdrop-filter: blur(20px);
         -webkit-backdrop-filter: blur(20px);
         border-bottom: 1px solid var(--border);
@@ -343,7 +351,7 @@
         position: absolute;
         left: 3px;
         top: 3px;
-        background: linear-gradient(135deg, var(--finance-accent), #d97706);
+        background: linear-gradient(135deg, var(--finance-mint), var(--finance-yellow));
         transition: .25s;
     }
 
@@ -369,7 +377,7 @@
     }
 
     .profile-box small {
-        color: var(--finance-accent);
+        color: var(--muted);
         font-size: 11px;
         font-weight: 600;
     }

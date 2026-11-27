@@ -231,6 +231,138 @@
       --stat-gradient-text: #ffffff;
     }
 
+    /* Official Zeitnah Group Palette for Finance Panel */
+    body.finance-panel {
+      --zn-navy: #12314c;
+      --zn-mint: #9fd5b2;
+      --zn-yellow: #f6ed4a;
+      --zn-white: #ffffff;
+      --bg: #f4f7fa;
+      --surface: #ffffff;
+      --surface-2: #edf3f7;
+      --card: #ffffff;
+      --card-solid: #ffffff;
+      --text: #12314c;
+      --muted: #4b647a;
+      --border: rgba(18, 49, 76, 0.14);
+      --brand: #12314c;
+      --brand-2: #1c496f;
+      --brand-accent: #9fd5b2;
+      --shadow-glow: 0 0 24px rgba(159, 213, 178, 0.25);
+    }
+
+    html[data-theme="dark"] body.finance-panel {
+      --bg: #0b2033;
+      --surface: rgba(18, 49, 76, 0.94);
+      --surface-2: rgba(24, 62, 95, 0.85);
+      --card: rgba(18, 49, 76, 0.92);
+      --card-solid: #12314c;
+      --text: #ffffff;
+      --muted: rgba(255, 255, 255, 0.72);
+      --border: rgba(159, 213, 178, 0.2);
+      --brand: #9fd5b2;
+      --brand-2: #7cc596;
+      --brand-accent: #9fd5b2;
+      --yellow: #f6ed4a;
+      --green: #9fd5b2;
+    }
+
+    .zn-fin-btn-primary {
+      background: #9fd5b2 !important;
+      color: #12314c !important;
+      border: 1px solid #9fd5b2 !important;
+      font-weight: 700;
+    }
+
+    .zn-fin-btn-primary:hover {
+      background: #87c79e !important;
+      color: #12314c !important;
+    }
+
+    .zn-fin-btn-yellow {
+      background: #f6ed4a !important;
+      color: #12314c !important;
+      border: 1px solid #e6dc32 !important;
+      font-weight: 700;
+    }
+
+    .zn-fin-btn-yellow:hover {
+      background: #ece235 !important;
+      color: #12314c !important;
+    }
+
+    .zn-fin-btn-outline {
+      background: transparent !important;
+      color: #12314c !important;
+      border: 1px solid rgba(18, 49, 76, 0.35) !important;
+      font-weight: 600;
+    }
+
+    .zn-fin-btn-outline:hover {
+      background: rgba(159, 213, 178, 0.22) !important;
+      border-color: #12314c !important;
+      color: #12314c !important;
+    }
+
+    html[data-theme="dark"] .zn-fin-btn-outline {
+      color: #9fd5b2 !important;
+      border-color: rgba(159, 213, 178, 0.45) !important;
+    }
+
+    html[data-theme="dark"] .zn-fin-btn-outline:hover {
+      background: rgba(159, 213, 178, 0.16) !important;
+      color: #ffffff !important;
+    }
+
+    .zn-fin-text-collected {
+      color: #166534 !important;
+    }
+
+    html[data-theme="dark"] .zn-fin-text-collected {
+      color: #9fd5b2 !important;
+    }
+
+    .zn-fin-text-pending {
+      color: #926000 !important;
+    }
+
+    html[data-theme="dark"] .zn-fin-text-pending {
+      color: #f6ed4a !important;
+    }
+
+    .zn-fin-badge-paid {
+      background: #9fd5b2 !important;
+      color: #12314c !important;
+      font-weight: 700;
+    }
+
+    .zn-fin-badge-pending {
+      background: #f6ed4a !important;
+      color: #12314c !important;
+      font-weight: 700;
+    }
+
+    .zn-fin-badge-partial {
+      background: #12314c !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(159, 213, 178, 0.4);
+      font-weight: 600;
+    }
+
+    .zn-fin-cap-badge {
+      background: rgba(159, 213, 178, 0.2);
+      color: #12314c;
+      border: 1px solid rgba(18, 49, 76, 0.22);
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
+
+    html[data-theme="dark"] .zn-fin-cap-badge {
+      background: rgba(159, 213, 178, 0.16);
+      color: #9fd5b2;
+      border-color: rgba(159, 213, 178, 0.4);
+    }
+
     * {
       box-sizing: border-box;
     }
@@ -1016,388 +1148,389 @@
   </script>
 </head>
 
-<body>
 
-  {{#if admins}}
-  {{>Admin-Header}}
-  {{else if teacherPanel}}
-  {{>Teacher-Header}}
-  {{else if financePanel}}
-  {{>Finance-Header}}
-  {{/if}}
+  <body class="{{#if financePanel}}finance-panel{{/if}}">
 
-  <main class="page-fade">
-    {{{body}}}
-  </main>
+    {{#if admins}}
+    {{>Admin-Header}}
+    {{else if teacherPanel}}
+    {{>Teacher-Header}}
+    {{else if financePanel}}
+    {{>Finance-Header}}
+    {{/if}}
 
-  <!-- GLOBAL COMMAND PALETTE (Ctrl+K / Cmd+K) -->
-  <div id="cmdPaletteOverlay" class="cmd-overlay" style="display:none;" tabindex="-1">
-    <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Command Palette">
-      <div class="cmd-header">
-        <i class="fa-solid fa-magnifying-glass cmd-search-icon"></i>
-        <input type="text" id="cmdPaletteInput" class="cmd-input"
-          placeholder="Type to search pages, actions, students, courses..." autocomplete="off">
-        <span class="cmd-badge">ESC</span>
-      </div>
-      <div class="cmd-body" id="cmdPaletteBody">
-        <!-- Results rendered dynamically -->
-      </div>
-      <div class="cmd-footer">
-        <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
-        <span><kbd>↵</kbd> Open</span>
-        <span><kbd>ESC</kbd> Close</span>
+    <main class="page-fade">
+      {{{body}}}
+    </main>
+
+    <!-- GLOBAL COMMAND PALETTE (Ctrl+K / Cmd+K) -->
+    <div id="cmdPaletteOverlay" class="cmd-overlay" style="display:none;" tabindex="-1">
+      <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Command Palette">
+        <div class="cmd-header">
+          <i class="fa-solid fa-magnifying-glass cmd-search-icon"></i>
+          <input type="text" id="cmdPaletteInput" class="cmd-input"
+            placeholder="Type to search pages, actions, students, courses..." autocomplete="off">
+          <span class="cmd-badge">ESC</span>
+        </div>
+        <div class="cmd-body" id="cmdPaletteBody">
+          <!-- Results rendered dynamically -->
+        </div>
+        <div class="cmd-footer">
+          <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+          <span><kbd>↵</kbd> Open</span>
+          <span><kbd>ESC</kbd> Close</span>
+        </div>
       </div>
     </div>
-  </div>
 
-  <script src="/javascripts/jquery/jquery-2.2.4.min.js"></script>
-  <script src="/javascripts/popper.min.js"></script>
-  <script src="/javascripts/bootstrap.min.js"></script>
+    <script src="/javascripts/jquery/jquery-2.2.4.min.js"></script>
+    <script src="/javascripts/popper.min.js"></script>
+    <script src="/javascripts/bootstrap.min.js"></script>
 
-  <!-- Bootstrap 5 to Bootstrap 4 Compatibility Bridge -->
-  <script>
-    (function () {
-      if (typeof window !== 'undefined') {
-        window.bootstrap = window.bootstrap || {};
-        if (!window.bootstrap.Modal) {
-          window.bootstrap.Modal = class {
-            constructor(element) {
-              this.el = typeof element === 'string' ? document.querySelector(element) : element;
-            }
-            show() {
-              if (window.jQuery && this.el) {
-                window.jQuery(this.el).modal('show');
+    <!-- Bootstrap 5 to Bootstrap 4 Compatibility Bridge -->
+    <script>
+      (function () {
+        if (typeof window !== 'undefined') {
+          window.bootstrap = window.bootstrap || {};
+          if (!window.bootstrap.Modal) {
+            window.bootstrap.Modal = class {
+              constructor(element) {
+                this.el = typeof element === 'string' ? document.querySelector(element) : element;
               }
-            }
-            hide() {
-              if (window.jQuery && this.el) {
-                window.jQuery(this.el).modal('hide');
+              show() {
+                if (window.jQuery && this.el) {
+                  window.jQuery(this.el).modal('show');
+                }
               }
-            }
-            static getInstance(element) {
-              return new window.bootstrap.Modal(element);
-            }
-            static getOrCreateInstance(element) {
-              return new window.bootstrap.Modal(element);
-            }
-          };
-        } else {
-          // In Bootstrap 4, Modal constructor exists but lacks Bootstrap 5 static methods
-          if (!window.bootstrap.Modal.getInstance) {
-            window.bootstrap.Modal.getInstance = function (element) {
-              var el = typeof element === 'string' ? document.querySelector(element) : element;
-              return {
-                el: el,
-                show: function () { if (window.jQuery && el) window.jQuery(el).modal('show'); },
-                hide: function () { if (window.jQuery && el) window.jQuery(el).modal('hide'); }
-              };
+              hide() {
+                if (window.jQuery && this.el) {
+                  window.jQuery(this.el).modal('hide');
+                }
+              }
+              static getInstance(element) {
+                return new window.bootstrap.Modal(element);
+              }
+              static getOrCreateInstance(element) {
+                return new window.bootstrap.Modal(element);
+              }
             };
+          } else {
+            // In Bootstrap 4, Modal constructor exists but lacks Bootstrap 5 static methods
+            if (!window.bootstrap.Modal.getInstance) {
+              window.bootstrap.Modal.getInstance = function (element) {
+                var el = typeof element === 'string' ? document.querySelector(element) : element;
+                return {
+                  el: el,
+                  show: function () { if (window.jQuery && el) window.jQuery(el).modal('show'); },
+                  hide: function () { if (window.jQuery && el) window.jQuery(el).modal('hide'); }
+                };
+              };
+            }
+            if (!window.bootstrap.Modal.getOrCreateInstance) {
+              window.bootstrap.Modal.getOrCreateInstance = window.bootstrap.Modal.getInstance;
+            }
           }
-          if (!window.bootstrap.Modal.getOrCreateInstance) {
-            window.bootstrap.Modal.getOrCreateInstance = window.bootstrap.Modal.getInstance;
+
+          if (window.jQuery) {
+            window.jQuery(document).on('click', '[data-bs-toggle="modal"]', function (e) {
+              e.preventDefault();
+              var target = window.jQuery(this).attr('data-bs-target') || window.jQuery(this).attr('href');
+              if (target) window.jQuery(target).modal('show');
+            });
+
+            window.jQuery(document).on('click', '[data-bs-dismiss="modal"], [data-dismiss="modal"]', function (e) {
+              e.preventDefault();
+              window.jQuery(this).closest('.modal').modal('hide');
+            });
+
+            window.jQuery(document).on('click', '[data-bs-toggle="tab"]', function (e) {
+              e.preventDefault();
+              window.jQuery(this).tab('show');
+            });
+
+            window.jQuery(document).on('click', '[data-bs-toggle="dropdown"]', function (e) {
+              e.preventDefault();
+              window.jQuery(this).dropdown('toggle');
+            });
           }
         }
+      })();
+    </script>
 
-        if (window.jQuery) {
-          window.jQuery(document).on('click', '[data-bs-toggle="modal"]', function (e) {
-            e.preventDefault();
-            var target = window.jQuery(this).attr('data-bs-target') || window.jQuery(this).attr('href');
-            if (target) window.jQuery(target).modal('show');
-          });
+    <!-- Admin View Toggle & Interaction Script -->
+    <script src="/javascripts/admin-view-toggle.js"></script>
 
-          window.jQuery(document).on('click', '[data-bs-dismiss="modal"], [data-dismiss="modal"]', function (e) {
-            e.preventDefault();
-            window.jQuery(this).closest('.modal').modal('hide');
-          });
-
-          window.jQuery(document).on('click', '[data-bs-toggle="tab"]', function (e) {
-            e.preventDefault();
-            window.jQuery(this).tab('show');
-          });
-
-          window.jQuery(document).on('click', '[data-bs-toggle="dropdown"]', function (e) {
-            e.preventDefault();
-            window.jQuery(this).dropdown('toggle');
-          });
-        }
-      }
-    })();
-  </script>
-
-  <!-- Admin View Toggle & Interaction Script -->
-  <script src="/javascripts/admin-view-toggle.js"></script>
-
-  <script>
-    (function () {
-      const blockShortcut = (e) => {
-        const key = e.key?.toLowerCase();
-        if (e.key === 'F12') return true;
-        if ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c', 'p'].includes(key)) return true;
-        if ((e.ctrlKey || e.metaKey) && ['u', 's'].includes(key)) return true;
-        return false;
-      };
-
-      document.addEventListener('keydown', function (e) {
-        if (blockShortcut(e)) {
-          e.preventDefault();
-          e.stopPropagation();
+    <script>
+      (function () {
+        const blockShortcut = (e) => {
+          const key = e.key?.toLowerCase();
+          if (e.key === 'F12') return true;
+          if ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c', 'p'].includes(key)) return true;
+          if ((e.ctrlKey || e.metaKey) && ['u', 's'].includes(key)) return true;
           return false;
-        }
-      }, true);
-    })();
-  </script>
+        };
 
-  <script>
-    (function () {
-      // Mark page as loaded to dismiss skeleton loaders
-      window.addEventListener('DOMContentLoaded', () => {
-        document.body.classList.add('page-loaded');
-      });
+        document.addEventListener('keydown', function (e) {
+          if (blockShortcut(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return false;
+          }
+        }, true);
+      })();
+    </script>
 
-      const overlay = document.getElementById('cmdPaletteOverlay');
-      const input = document.getElementById('cmdPaletteInput');
-      const body = document.getElementById('cmdPaletteBody');
-      if (!overlay || !input || !body) return;
-
-      const staticItems = [
-        { title: 'Dashboard', sub: 'Overview & analytics', url: '/', icon: 'fa-solid fa-chart-line', group: 'Navigation', badge: 'Page' },
-        { title: 'Students', sub: 'Manage enrolled learners', url: '/students', icon: 'fa-solid fa-user-graduate', group: 'Navigation', badge: 'Page' },
-        { title: 'Add Student', sub: 'Register a new learner', url: '/add-students', icon: 'fa-solid fa-user-plus', group: 'Quick Actions', badge: 'Action' },
-        { title: 'Registered Users', sub: 'Self-registered accounts', url: '/registered-users', icon: 'fa-solid fa-users', group: 'Navigation', badge: 'Page' },
-        { title: 'Usernames', sub: 'Handle management & identity', url: '/usernames', icon: 'fa-solid fa-at', group: 'Navigation', badge: 'Page' },
-        { title: 'Courses', sub: 'Course catalog & curriculum', url: '/courses', icon: 'fa-solid fa-layer-group', group: 'Navigation', badge: 'Page' },
-        { title: 'Add Course', sub: 'Create a new course', url: '/add-courses', icon: 'fa-solid fa-plus', group: 'Quick Actions', badge: 'Action' },
-        { title: 'Add Chapter', sub: 'Create a new chapter', url: '/add-chapters', icon: 'fa-solid fa-book-open', group: 'Quick Actions', badge: 'Action' },
-        { title: 'Add Video Class', sub: 'Upload video lesson', url: '/add-class', icon: 'fa-solid fa-video', group: 'Quick Actions', badge: 'Action' },
-        { title: 'Teachers', sub: 'Faculty & instructor directory', url: '/teachers', icon: 'fa-solid fa-chalkboard-user', group: 'Navigation', badge: 'Page' },
-        { title: 'Learning Spaces', sub: 'Virtual study spaces', url: '/learning-spaces', icon: 'fa-solid fa-shapes', group: 'Navigation', badge: 'Page' },
-        { title: 'Announcements', sub: 'Broadcast notifications', url: '/announcements', icon: 'fa-solid fa-bullhorn', group: 'Navigation', badge: 'Page' },
-        { title: 'Network / People', sub: 'Student directory & connections', url: '/network', icon: 'fa-solid fa-users-rays', group: 'Navigation', badge: 'Page' },
-        { title: 'Leaderboard', sub: 'Gamification rankings', url: '/admin/leaderboard', icon: 'fa-solid fa-trophy', group: 'Gamification', badge: 'Page' },
-        { title: 'Community Overview', sub: 'Operations & activity dashboard', url: '/admin/community', icon: 'fa-solid fa-chart-line', group: 'Community', badge: 'Page' },
-        { title: 'Community Posts', sub: 'Moderate posts & media', url: '/admin/community/posts', icon: 'fa-solid fa-signs-post', group: 'Community', badge: 'Page' },
-        { title: 'Community Comments', sub: 'Review comments & replies', url: '/admin/community/comments', icon: 'fa-solid fa-comments', group: 'Community', badge: 'Page' },
-        { title: 'Community Stories', sub: 'Lifecycle & stories moderation', url: '/admin/community/stories', icon: 'fa-solid fa-circle-play', group: 'Community', badge: 'Page' },
-        { title: 'Community Reports', sub: 'Triage user reports & safety', url: '/admin/community/reports', icon: 'fa-solid fa-flag', group: 'Community', badge: 'Page' },
-        { title: 'Community Global Search', sub: 'Search posts, comments, stories, reports & users', url: '/admin/community/search', icon: 'fa-solid fa-magnifying-glass', group: 'Community', badge: 'Search' },
-        { title: 'Settings', sub: 'Platform & admin preferences', url: '/settings', icon: 'fa-solid fa-gear', group: 'Navigation', badge: 'Page' },
-        { title: 'Audit Logs', sub: 'System security & action logs', url: '/admin/audit-logs', icon: 'fa-solid fa-clock-rotate-left', group: 'Navigation', badge: 'Page' }
-      ];
-
-      let selectedIndex = 0;
-      let currentItems = [];
-      let searchTimeout = null;
-
-      function sanitizeInternalUrl(url) {
-        if (typeof url !== 'string') return '#';
-        const trimmed = url.trim();
-        if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-          return trimmed;
-        }
-        return '#';
-      }
-
-      function renderItems(items, query = '') {
-        currentItems = items;
-        if (items.length === 0) {
-          const emptyDiv = document.createElement('div');
-          emptyDiv.className = 'cmd-empty';
-          const emptyIcon = document.createElement('i');
-          emptyIcon.className = 'fa-regular fa-folder-open mb-2';
-          emptyIcon.style.fontSize = '24px';
-          emptyIcon.style.display = 'block';
-          emptyDiv.appendChild(emptyIcon);
-          emptyDiv.appendChild(document.createTextNode(`No matching actions or results found for "${String(query)}"`));
-          body.replaceChildren(emptyDiv);
-          return;
-        }
-
-        const groups = {};
-        items.forEach((item, index) => {
-          const g = item.group || 'Results';
-          if (!groups[g]) groups[g] = [];
-          groups[g].push({ ...item, originalIndex: index });
+    <script>
+      (function () {
+        // Mark page as loaded to dismiss skeleton loaders
+        window.addEventListener('DOMContentLoaded', () => {
+          document.body.classList.add('page-loaded');
         });
 
-        const fragment = document.createDocumentFragment();
-        let itemIndex = 0;
-        for (const [groupName, groupItems] of Object.entries(groups)) {
-          const groupTitleEl = document.createElement('div');
-          groupTitleEl.className = 'cmd-group-title';
-          groupTitleEl.textContent = groupName;
-          fragment.appendChild(groupTitleEl);
+        const overlay = document.getElementById('cmdPaletteOverlay');
+        const input = document.getElementById('cmdPaletteInput');
+        const body = document.getElementById('cmdPaletteBody');
+        if (!overlay || !input || !body) return;
 
-          groupItems.forEach(item => {
-            const currentIdx = itemIndex;
-            const isSel = currentIdx === selectedIndex;
-            const safeUrl = sanitizeInternalUrl(item.url);
+        const staticItems = [
+          { title: 'Dashboard', sub: 'Overview & analytics', url: '/', icon: 'fa-solid fa-chart-line', group: 'Navigation', badge: 'Page' },
+          { title: 'Students', sub: 'Manage enrolled learners', url: '/students', icon: 'fa-solid fa-user-graduate', group: 'Navigation', badge: 'Page' },
+          { title: 'Add Student', sub: 'Register a new learner', url: '/add-students', icon: 'fa-solid fa-user-plus', group: 'Quick Actions', badge: 'Action' },
+          { title: 'Registered Users', sub: 'Self-registered accounts', url: '/registered-users', icon: 'fa-solid fa-users', group: 'Navigation', badge: 'Page' },
+          { title: 'Usernames', sub: 'Handle management & identity', url: '/usernames', icon: 'fa-solid fa-at', group: 'Navigation', badge: 'Page' },
+          { title: 'Courses', sub: 'Course catalog & curriculum', url: '/courses', icon: 'fa-solid fa-layer-group', group: 'Navigation', badge: 'Page' },
+          { title: 'Add Course', sub: 'Create a new course', url: '/add-courses', icon: 'fa-solid fa-plus', group: 'Quick Actions', badge: 'Action' },
+          { title: 'Add Chapter', sub: 'Create a new chapter', url: '/add-chapters', icon: 'fa-solid fa-book-open', group: 'Quick Actions', badge: 'Action' },
+          { title: 'Add Video Class', sub: 'Upload video lesson', url: '/add-class', icon: 'fa-solid fa-video', group: 'Quick Actions', badge: 'Action' },
+          { title: 'Teachers', sub: 'Faculty & instructor directory', url: '/teachers', icon: 'fa-solid fa-chalkboard-user', group: 'Navigation', badge: 'Page' },
+          { title: 'Learning Spaces', sub: 'Virtual study spaces', url: '/learning-spaces', icon: 'fa-solid fa-shapes', group: 'Navigation', badge: 'Page' },
+          { title: 'Announcements', sub: 'Broadcast notifications', url: '/announcements', icon: 'fa-solid fa-bullhorn', group: 'Navigation', badge: 'Page' },
+          { title: 'Network / People', sub: 'Student directory & connections', url: '/network', icon: 'fa-solid fa-users-rays', group: 'Navigation', badge: 'Page' },
+          { title: 'Leaderboard', sub: 'Gamification rankings', url: '/admin/leaderboard', icon: 'fa-solid fa-trophy', group: 'Gamification', badge: 'Page' },
+          { title: 'Community Overview', sub: 'Operations & activity dashboard', url: '/admin/community', icon: 'fa-solid fa-chart-line', group: 'Community', badge: 'Page' },
+          { title: 'Community Posts', sub: 'Moderate posts & media', url: '/admin/community/posts', icon: 'fa-solid fa-signs-post', group: 'Community', badge: 'Page' },
+          { title: 'Community Comments', sub: 'Review comments & replies', url: '/admin/community/comments', icon: 'fa-solid fa-comments', group: 'Community', badge: 'Page' },
+          { title: 'Community Stories', sub: 'Lifecycle & stories moderation', url: '/admin/community/stories', icon: 'fa-solid fa-circle-play', group: 'Community', badge: 'Page' },
+          { title: 'Community Reports', sub: 'Triage user reports & safety', url: '/admin/community/reports', icon: 'fa-solid fa-flag', group: 'Community', badge: 'Page' },
+          { title: 'Community Global Search', sub: 'Search posts, comments, stories, reports & users', url: '/admin/community/search', icon: 'fa-solid fa-magnifying-glass', group: 'Community', badge: 'Search' },
+          { title: 'Settings', sub: 'Platform & admin preferences', url: '/settings', icon: 'fa-solid fa-gear', group: 'Navigation', badge: 'Page' },
+          { title: 'Audit Logs', sub: 'System security & action logs', url: '/admin/audit-logs', icon: 'fa-solid fa-clock-rotate-left', group: 'Navigation', badge: 'Page' }
+        ];
 
-            const itemEl = document.createElement('div');
-            itemEl.className = `cmd-item ${isSel ? 'selected' : ''}`;
-            itemEl.setAttribute('data-index', String(currentIdx));
-            itemEl.setAttribute('data-url', safeUrl);
+        let selectedIndex = 0;
+        let currentItems = [];
+        let searchTimeout = null;
 
-            const iconWrap = document.createElement('div');
-            iconWrap.className = 'cmd-item-icon';
-            const iconEl = document.createElement('i');
-            const safeIconClass = typeof item.icon === 'string' && /^[a-zA-Z0-9\s_-]+$/.test(item.icon)
-              ? item.icon
-              : 'fa-solid fa-arrow-right';
-            iconEl.className = safeIconClass;
-            iconWrap.appendChild(iconEl);
-            itemEl.appendChild(iconWrap);
+        function sanitizeInternalUrl(url) {
+          if (typeof url !== 'string') return '#';
+          const trimmed = url.trim();
+          if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+            return trimmed;
+          }
+          return '#';
+        }
 
-            const contentEl = document.createElement('div');
-            contentEl.className = 'cmd-item-content';
-            const titleEl = document.createElement('span');
-            titleEl.className = 'cmd-item-title';
-            titleEl.textContent = item.title || '';
-            contentEl.appendChild(titleEl);
+        function renderItems(items, query = '') {
+          currentItems = items;
+          if (items.length === 0) {
+            const emptyDiv = document.createElement('div');
+            emptyDiv.className = 'cmd-empty';
+            const emptyIcon = document.createElement('i');
+            emptyIcon.className = 'fa-regular fa-folder-open mb-2';
+            emptyIcon.style.fontSize = '24px';
+            emptyIcon.style.display = 'block';
+            emptyDiv.appendChild(emptyIcon);
+            emptyDiv.appendChild(document.createTextNode(`No matching actions or results found for "${String(query)}"`));
+            body.replaceChildren(emptyDiv);
+            return;
+          }
 
-            if (item.sub) {
-              const subEl = document.createElement('span');
-              subEl.className = 'cmd-item-sub';
-              subEl.textContent = item.sub;
-              contentEl.appendChild(subEl);
-            }
-            itemEl.appendChild(contentEl);
-
-            if (item.badge) {
-              const badgeEl = document.createElement('span');
-              badgeEl.className = 'cmd-item-badge';
-              badgeEl.textContent = item.badge;
-              itemEl.appendChild(badgeEl);
-            }
-
-            itemEl.addEventListener('click', () => {
-              const targetUrl = sanitizeInternalUrl(itemEl.getAttribute('data-url'));
-              if (targetUrl && targetUrl !== '#') window.location.href = targetUrl;
-            });
-            itemEl.addEventListener('mouseenter', () => {
-              body.querySelectorAll('.cmd-item').forEach(i => i.classList.remove('selected'));
-              itemEl.classList.add('selected');
-              selectedIndex = parseInt(itemEl.getAttribute('data-index') || '0', 10);
-            });
-
-            fragment.appendChild(itemEl);
-            itemIndex++;
+          const groups = {};
+          items.forEach((item, index) => {
+            const g = item.group || 'Results';
+            if (!groups[g]) groups[g] = [];
+            groups[g].push({ ...item, originalIndex: index });
           });
-        }
 
-        body.replaceChildren(fragment);
+          const fragment = document.createDocumentFragment();
+          let itemIndex = 0;
+          for (const [groupName, groupItems] of Object.entries(groups)) {
+            const groupTitleEl = document.createElement('div');
+            groupTitleEl.className = 'cmd-group-title';
+            groupTitleEl.textContent = groupName;
+            fragment.appendChild(groupTitleEl);
 
-        // Ensure selected item is visible
-        const selEl = body.querySelector('.cmd-item.selected');
-        if (selEl) {
-          selEl.scrollIntoView({ block: 'nearest' });
-        }
-      }
+            groupItems.forEach(item => {
+              const currentIdx = itemIndex;
+              const isSel = currentIdx === selectedIndex;
+              const safeUrl = sanitizeInternalUrl(item.url);
 
-      function openPalette() {
-        overlay.style.display = 'flex';
-        input.value = '';
-        selectedIndex = 0;
-        renderItems(staticItems);
-        setTimeout(() => input.focus(), 50);
-      }
+              const itemEl = document.createElement('div');
+              itemEl.className = `cmd-item ${isSel ? 'selected' : ''}`;
+              itemEl.setAttribute('data-index', String(currentIdx));
+              itemEl.setAttribute('data-url', safeUrl);
 
-      function closePalette() {
-        overlay.style.display = 'none';
-        input.blur();
-      }
+              const iconWrap = document.createElement('div');
+              iconWrap.className = 'cmd-item-icon';
+              const iconEl = document.createElement('i');
+              const safeIconClass = typeof item.icon === 'string' && /^[a-zA-Z0-9\s_-]+$/.test(item.icon)
+                ? item.icon
+                : 'fa-solid fa-arrow-right';
+              iconEl.className = safeIconClass;
+              iconWrap.appendChild(iconEl);
+              itemEl.appendChild(iconWrap);
 
-      window.openCommandPalette = openPalette;
-      window.closeCommandPalette = closePalette;
+              const contentEl = document.createElement('div');
+              contentEl.className = 'cmd-item-content';
+              const titleEl = document.createElement('span');
+              titleEl.className = 'cmd-item-title';
+              titleEl.textContent = item.title || '';
+              contentEl.appendChild(titleEl);
 
-      // Global keyboard shortcut: Cmd+K / Ctrl+K
-      document.addEventListener('keydown', (e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-          e.preventDefault();
-          if (overlay.style.display === 'none') {
-            openPalette();
-          } else {
-            closePalette();
-          }
-        } else if (e.key === 'Escape' && overlay.style.display !== 'none') {
-          closePalette();
-        } else if (overlay.style.display !== 'none') {
-          const items = body.querySelectorAll('.cmd-item');
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            if (items.length > 0) {
-              selectedIndex = (selectedIndex + 1) % items.length;
-              items.forEach((item, idx) => item.classList.toggle('selected', idx === selectedIndex));
-              items[selectedIndex]?.scrollIntoView({ block: 'nearest' });
-            }
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            if (items.length > 0) {
-              selectedIndex = (selectedIndex - 1 + items.length) % items.length;
-              items.forEach((item, idx) => item.classList.toggle('selected', idx === selectedIndex));
-              items[selectedIndex]?.scrollIntoView({ block: 'nearest' });
-            }
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            const selEl = items[selectedIndex];
-            if (selEl) {
-              const url = sanitizeInternalUrl(selEl.getAttribute('data-url'));
-              if (url && url !== '#') window.location.href = url;
-            }
-          }
-        }
-      });
-
-      overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) closePalette();
-      });
-
-      // Filter as you type
-      input.addEventListener('input', () => {
-        const q = input.value.trim().toLowerCase();
-        selectedIndex = 0;
-        clearTimeout(searchTimeout);
-
-        if (!q) {
-          renderItems(staticItems);
-          return;
-        }
-
-        // Static matching
-        const matched = staticItems.filter(item =>
-          item.title.toLowerCase().includes(q) || (item.sub && item.sub.toLowerCase().includes(q))
-        );
-
-        renderItems(matched, q);
-
-        // Dynamic backend search for students/courses
-        if (q.length >= 2) {
-          searchTimeout = setTimeout(async () => {
-            try {
-              const res = await fetch('/api/search?q=' + encodeURIComponent(q));
-              if (!res.ok) return;
-              const data = await res.json();
-              if (data.success && Array.isArray(data.results) && data.results.length > 0) {
-                const apiItems = data.results.map(r => ({
-                  title: r.title,
-                  sub: r.subtitle,
-                  url: r.url,
-                  icon: r.icon,
-                  group: r.badge || 'Search Results',
-                  badge: r.type
-                }));
-                // Combine without duplicate URLs
-                const combined = [...matched, ...apiItems];
-                renderItems(combined, q);
+              if (item.sub) {
+                const subEl = document.createElement('span');
+                subEl.className = 'cmd-item-sub';
+                subEl.textContent = item.sub;
+                contentEl.appendChild(subEl);
               }
-            } catch (err) {
-              // Ignore network abort
-            }
-          }, 200);
-        }
-      });
-    })();
-  </script>
+              itemEl.appendChild(contentEl);
 
-</body>
+              if (item.badge) {
+                const badgeEl = document.createElement('span');
+                badgeEl.className = 'cmd-item-badge';
+                badgeEl.textContent = item.badge;
+                itemEl.appendChild(badgeEl);
+              }
+
+              itemEl.addEventListener('click', () => {
+                const targetUrl = sanitizeInternalUrl(itemEl.getAttribute('data-url'));
+                if (targetUrl && targetUrl !== '#') window.location.href = targetUrl;
+              });
+              itemEl.addEventListener('mouseenter', () => {
+                body.querySelectorAll('.cmd-item').forEach(i => i.classList.remove('selected'));
+                itemEl.classList.add('selected');
+                selectedIndex = parseInt(itemEl.getAttribute('data-index') || '0', 10);
+              });
+
+              fragment.appendChild(itemEl);
+              itemIndex++;
+            });
+          }
+
+          body.replaceChildren(fragment);
+
+          // Ensure selected item is visible
+          const selEl = body.querySelector('.cmd-item.selected');
+          if (selEl) {
+            selEl.scrollIntoView({ block: 'nearest' });
+          }
+        }
+
+        function openPalette() {
+          overlay.style.display = 'flex';
+          input.value = '';
+          selectedIndex = 0;
+          renderItems(staticItems);
+          setTimeout(() => input.focus(), 50);
+        }
+
+        function closePalette() {
+          overlay.style.display = 'none';
+          input.blur();
+        }
+
+        window.openCommandPalette = openPalette;
+        window.closeCommandPalette = closePalette;
+
+        // Global keyboard shortcut: Cmd+K / Ctrl+K
+        document.addEventListener('keydown', (e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            if (overlay.style.display === 'none') {
+              openPalette();
+            } else {
+              closePalette();
+            }
+          } else if (e.key === 'Escape' && overlay.style.display !== 'none') {
+            closePalette();
+          } else if (overlay.style.display !== 'none') {
+            const items = body.querySelectorAll('.cmd-item');
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              if (items.length > 0) {
+                selectedIndex = (selectedIndex + 1) % items.length;
+                items.forEach((item, idx) => item.classList.toggle('selected', idx === selectedIndex));
+                items[selectedIndex]?.scrollIntoView({ block: 'nearest' });
+              }
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (items.length > 0) {
+                selectedIndex = (selectedIndex - 1 + items.length) % items.length;
+                items.forEach((item, idx) => item.classList.toggle('selected', idx === selectedIndex));
+                items[selectedIndex]?.scrollIntoView({ block: 'nearest' });
+              }
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              const selEl = items[selectedIndex];
+              if (selEl) {
+                const url = sanitizeInternalUrl(selEl.getAttribute('data-url'));
+                if (url && url !== '#') window.location.href = url;
+              }
+            }
+          }
+        });
+
+        overlay.addEventListener('click', (e) => {
+          if (e.target === overlay) closePalette();
+        });
+
+        // Filter as you type
+        input.addEventListener('input', () => {
+          const q = input.value.trim().toLowerCase();
+          selectedIndex = 0;
+          clearTimeout(searchTimeout);
+
+          if (!q) {
+            renderItems(staticItems);
+            return;
+          }
+
+          // Static matching
+          const matched = staticItems.filter(item =>
+            item.title.toLowerCase().includes(q) || (item.sub && item.sub.toLowerCase().includes(q))
+          );
+
+          renderItems(matched, q);
+
+          // Dynamic backend search for students/courses
+          if (q.length >= 2) {
+            searchTimeout = setTimeout(async () => {
+              try {
+                const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data.success && Array.isArray(data.results) && data.results.length > 0) {
+                  const apiItems = data.results.map(r => ({
+                    title: r.title,
+                    sub: r.subtitle,
+                    url: r.url,
+                    icon: r.icon,
+                    group: r.badge || 'Search Results',
+                    badge: r.type
+                  }));
+                  // Combine without duplicate URLs
+                  const combined = [...matched, ...apiItems];
+                  renderItems(combined, q);
+                }
+              } catch (err) {
+                // Ignore network abort
+              }
+            }, 200);
+          }
+        });
+      })();
+    </script>
+
+  </body>
 
 </html>

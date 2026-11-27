@@ -2,13 +2,13 @@
   <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
       <h2 class="mb-1" style="font-weight:800;color:var(--text);">
-        <i class="fa-solid fa-chart-line me-2" style="color:var(--finance-accent);"></i> Finance Reports &amp; Exports
+        <i class="fa-solid fa-chart-line me-2" style="color:#9fd5b2;"></i> Finance Reports &amp; Exports
       </h2>
       <p class="mb-0 text-muted">Revenue analytics, course collection breakdown, and CSV exports</p>
     </div>
     <a
       href="/finance/reports/export.csv?fromDate={{encodeURIComponent filters.fromDate}}&toDate={{encodeURIComponent filters.toDate}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
-      class="btn btn-warning fw-bold"
+      class="btn zn-fin-btn-yellow"
     >
       <i class="fa-solid fa-file-csv me-1"></i> Export CSV
     </a>
@@ -42,6 +42,7 @@
           <option value="pending" {{#ifEquals filters.status 'pending'}}selected{{/ifEquals}}>Unpaid</option>
           <option value="partial" {{#ifEquals filters.status 'partial'}}selected{{/ifEquals}}>Partial</option>
           <option value="paid" {{#ifEquals filters.status 'paid'}}selected{{/ifEquals}}>Paid</option>
+          <option value="removed" {{#ifEquals filters.status 'removed'}}selected{{/ifEquals}}>Removed from Course</option>
         </select>
       </div>
       <div class="col-md-2">
@@ -53,7 +54,7 @@
         </select>
       </div>
       <div class="col-md-1 d-flex gap-1">
-        <button type="submit" class="btn btn-primary w-100">Go</button>
+        <button type="submit" class="btn zn-fin-btn-primary w-100">Go</button>
       </div>
     </div>
   </form>
@@ -70,14 +71,14 @@
     <div class="col-md-3 col-sm-6">
       <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
         <small class="text-muted">Collected Revenue</small>
-        <strong class="fs-4 text-success">{{report.summary.totalCollected}}</strong>
+        <strong class="fs-4 zn-fin-text-collected">{{report.summary.totalCollected}}</strong>
         <small class="text-muted">{{report.summary.collectionRate}}% collected</small>
       </div>
     </div>
     <div class="col-md-3 col-sm-6">
       <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
         <small class="text-muted">Pending Dues</small>
-        <strong class="fs-4 text-warning">{{report.summary.totalPending}}</strong>
+        <strong class="fs-4 zn-fin-text-pending">{{report.summary.totalPending}}</strong>
         <small class="text-muted">{{report.summary.partialCount}} partial · {{report.summary.pendingCount}} unpaid</small>
       </div>
     </div>
@@ -86,6 +87,38 @@
         <small class="text-muted">Fee-Access Denied</small>
         <strong class="fs-4 text-danger">{{report.summary.deniedCount}}</strong>
         <small class="text-muted">{{report.summary.paidCount}} paid in full</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEADLINE, REMINDER & COURSE REMOVAL ANALYTICS -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-3 col-sm-6">
+      <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #9fd5b2;border-radius:14px;">
+        <small class="text-muted">Upcoming Deadlines</small>
+        <strong class="fs-4 zn-fin-text-collected">{{report.summary.upcomingDeadlineCount}}</strong>
+        <small class="text-muted">Active unpaid ledgers</small>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #f6ed4a;border-radius:14px;">
+        <small class="text-muted">Overdue Deadlines</small>
+        <strong class="fs-4 zn-fin-text-pending">{{report.summary.overdueDeadlineCount}}</strong>
+        <small class="text-muted">Past fee due date</small>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #12314c;border-radius:14px;">
+        <small class="text-muted">Auto-Denied &amp; Reminders</small>
+        <strong class="fs-4">{{report.summary.autoDeniedCount}} <span class="fs-6 fw-normal text-muted">auto-denied</span></strong>
+        <small class="text-muted">{{report.summary.totalRemindersSent}} reminders dispatched</small>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #12314c;border-radius:14px;">
+        <small class="text-muted">Removed from Course</small>
+        <strong class="fs-4">{{report.summary.removedCount}}</strong>
+        <small class="text-muted">Archived with written reason</small>
       </div>
     </div>
   </div>
@@ -110,7 +143,9 @@
           <th>Collected</th>
           <th>Pending</th>
           <th>Collection %</th>
+          <th>Upcoming Deadlines</th>
           <th>Denied Holds</th>
+          <th>Removed</th>
         </tr>
       </thead>
       <tbody>
@@ -119,12 +154,26 @@
           <td><strong>{{this.courseName}}</strong> <small class="text-muted">({{this.currency}})</small></td>
           <td>{{this.studentCount}}</td>
           <td>{{this.billedFees}}</td>
-          <td class="text-success fw-semibold">{{this.collectedAmount}}</td>
-          <td class="text-warning fw-semibold">{{this.pendingAmount}}</td>
+          <td class="zn-fin-text-collected fw-semibold">{{this.collectedAmount}}</td>
+          <td class="zn-fin-text-pending fw-semibold">{{this.pendingAmount}}</td>
           <td>{{this.collectionRate}}%</td>
+          <td>
+            {{#if this.upcomingDeadlineCount}}
+              <span class="badge zn-fin-badge-paid">{{this.upcomingDeadlineCount}}</span>
+            {{else}}
+              <span class="text-muted">0</span>
+            {{/if}}
+          </td>
           <td>
             {{#if this.deniedCount}}
               <span class="badge bg-danger">{{this.deniedCount}}</span>
+            {{else}}
+              <span class="text-muted">0</span>
+            {{/if}}
+          </td>
+          <td>
+            {{#if this.removedCount}}
+              <span class="badge zn-fin-badge-partial">{{this.removedCount}}</span>
             {{else}}
               <span class="text-muted">0</span>
             {{/if}}
@@ -135,6 +184,45 @@
     </table>
     {{else}}
     <p class="text-muted mb-0">No course fee records match the selected filters.</p>
+    {{/if}}
+  </div>
+
+  <!-- COURSE REMOVALS & WRITTEN REASONS -->
+  <div class="card p-3 mb-4" style="background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow-x:auto;">
+    <h5 class="mb-3">Recent Course Removals</h5>
+    {{#if report.removedLedgers.length}}
+    <table class="table table-borderless align-middle mb-0" style="color:var(--text);">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:12px;text-transform:uppercase;">
+          <th>Removed At</th>
+          <th>Student</th>
+          <th>Course</th>
+          <th>Removal Reason</th>
+          <th>Removed By</th>
+          <th>Paid / Pending</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each report.removedLedgers}}
+        <tr style="border-bottom:1px solid var(--border);">
+          <td>{{#if this.removedAt}}{{formatDateTime this.removedAt}}{{else}}—{{/if}}</td>
+          <td>
+            <strong class="d-block">{{this.studentName}}</strong>
+            <small class="text-muted">{{this.studentEmail}}</small>
+          </td>
+          <td>{{this.courseName}}</td>
+          <td style="max-width:300px;">{{this.removalReason}}</td>
+          <td>{{#if this.removedByEmail}}{{this.removedByEmail}}{{else}}Finance{{/if}}</td>
+          <td>
+            <span class="zn-fin-text-collected fw-semibold">{{this.currency}} {{this.paidAmount}}</span>
+            <small class="text-muted">/ Pending {{this.pendingAmount}}</small>
+          </td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="text-muted mb-0">No students have been removed from courses under the selected filters.</p>
     {{/if}}
   </div>
 
@@ -162,8 +250,8 @@
             <small class="text-muted">{{this.studentEmail}}</small>
           </td>
           <td>{{this.courseName}}</td>
-          <td class="text-success fw-semibold">{{this.currency}} {{this.amount}}</td>
-          <td><span class="badge bg-secondary">{{this.method}}</span></td>
+          <td class="zn-fin-text-collected fw-semibold">{{this.currency}} {{this.amount}}</td>
+          <td><span class="badge zn-fin-badge-partial">{{this.method}}</span></td>
           <td>{{#if this.reference}}{{this.reference}}{{else}}—{{/if}}</td>
         </tr>
         {{/each}}
@@ -223,7 +311,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var pct = Math.max(2, Math.min(100, Math.round((Number(pt.amount || 0) / maxAmount) * 100)));
     barFill.style.width = pct + '%';
     barFill.style.height = '100%';
-    barFill.style.background = 'linear-gradient(90deg, #10b981, #f59e0b)';
+    barFill.style.background = 'linear-gradient(90deg, #9fd5b2, #f6ed4a)';
     barWrap.appendChild(barFill);
 
     var valLabel = document.createElement('div');

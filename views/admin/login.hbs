@@ -26,7 +26,7 @@
       </div>
       <div class="zn-brand-text">
         <h1>ZEITNAH</h1>
-        <small id="znBrandSub">{{portalBrandSubtitle}}</small>
+        <small>Staff Portal</small>
       </div>
     </div>
 
@@ -34,7 +34,7 @@
     {{#unless otpPending}}
     <div class="zn-form-section">
       <h2 class="zn-form-title">Welcome back</h2>
-      <p class="zn-form-sub" id="znFormSub">{{portalFormSubtitle}}</p>
+      <p class="zn-form-sub">Sign in with your account</p>
 
       {{#if loginErr}}
       <div class="zn-alert zn-alert-error">
@@ -45,32 +45,13 @@
 
       <form action="/login" method="POST" id="znLoginForm" autocomplete="off" novalidate>
         <input type="hidden" name="_csrf" value="{{csrfToken}}" />
-        <input type="hidden" name="portal" id="znPortalInput" value="{{selectedPortal}}" />
-
-        <div class="zn-portal-switch" role="tablist" aria-label="Select portal">
-          <button type="button" class="zn-portal-tab {{#if isPortalAuto}}active{{/if}}" data-portal="auto" role="tab"
-            aria-selected="{{#if isPortalAuto}}true{{else}}false{{/if}}">
-            <i class="fa-solid fa-layer-group"></i> All
-          </button>
-          <button type="button" class="zn-portal-tab {{#if isPortalAdmin}}active{{/if}}" data-portal="admin" role="tab"
-            aria-selected="{{#if isPortalAdmin}}true{{else}}false{{/if}}">
-            <i class="fa-solid fa-shield-halved"></i> Admin
-          </button>
-          <button type="button" class="zn-portal-tab {{#if isPortalTeacher}}active{{/if}}" data-portal="teacher"
-            role="tab" aria-selected="{{#if isPortalTeacher}}true{{else}}false{{/if}}">
-            <i class="fa-solid fa-chalkboard-user"></i> Teacher
-          </button>
-          <button type="button" class="zn-portal-tab {{#if isPortalFinance}}active{{/if}}" data-portal="finance"
-            role="tab" aria-selected="{{#if isPortalFinance}}true{{else}}false{{/if}}">
-            <i class="fa-solid fa-coins"></i> Finance
-          </button>
-        </div>
 
         <div class="zn-field">
           <label for="znEmail">Email Address</label>
           <div class="zn-input-wrap">
             <i class="fa-regular fa-envelope"></i>
-              placeholder="{{portalEmailPlaceholder}}" autocomplete="email" required />
+            <input type="email" id="znEmail" name="Email" placeholder="Enter your email" autocomplete="email"
+              required />
           </div>
         </div>
 
@@ -367,53 +348,6 @@
     color: #6ee7b7;
   }
 
-  /* ─── PORTAL SELECTOR ────────────────────────── */
-  .zn-portal-switch {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    padding: 5px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    margin-bottom: 20px;
-  }
-
-  .zn-portal-tab {
-    appearance: none;
-    border: 1px solid transparent;
-    background: transparent;
-    color: rgba(255, 255, 255, 0.55);
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 9px 6px;
-    border-radius: 8px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    transition: all 0.2s ease;
-    white-space: nowrap;
-  }
-
-  .zn-portal-tab:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.05);
-  }
-
-  .zn-portal-tab.active {
-    color: #fff;
-    background: linear-gradient(135deg, rgba(13, 184, 222, 0.22), rgba(0, 119, 204, 0.24));
-    border-color: rgba(13, 184, 222, 0.45);
-    box-shadow: 0 4px 14px rgba(13, 184, 222, 0.16);
-  }
-
-  .zn-portal-tab.active i {
-    color: #0DB8DE;
-  }
-
   /* ─── FIELDS ─────────────────────────────────── */
   .zn-field {
     margin-bottom: 20px;
@@ -583,88 +517,37 @@
   }
 </style>
 
-<script>
-  const ZN_PORTAL_COPY = {
-    auto: {
-      brandSubtitle: 'Unified Staff Portal',
-      formSubtitle: 'Sign in with your Admin, Teacher, or Finance account',
-      emailPlaceholder: 'you@zeitnah.com'
-    },
-    admin: {
-      brandSubtitle: 'Admin Portal',
-      formSubtitle: 'Sign in to access the admin dashboard',
-      emailPlaceholder: 'admin@zeitnah.com'
-    },
-    teacher: {
-      brandSubtitle: 'Teacher LMS Portal',
-      formSubtitle: 'Sign in to access your teacher & course workspace',
-      emailPlaceholder: 'teacher@zeitnah.com'
-    },
-    finance: {
-      brandSubtitle: 'Finance Portal',
-      formSubtitle: 'Sign in to manage course pricing, fee ledgers & reports',
-      emailPlaceholder: 'finance@zeitnah.com'
-    }
-  };
-
-  function znSetPortal(portal) {
-    const key = ZN_PORTAL_COPY[portal] ? portal : 'auto';
-    const copy = ZN_PORTAL_COPY[key];
-    const portalInput = document.getElementById('znPortalInput');
-    const brandSub = document.getElementById('znBrandSub');
-    const formSub = document.getElementById('znFormSub');
-    const emailInput = document.getElementById('znEmail');
-
-    if (portalInput) portalInput.value = key;
-    if (brandSub) brandSub.textContent = copy.brandSubtitle;
-    if (formSub) formSub.textContent = copy.formSubtitle;
-    if (emailInput) emailInput.placeholder = copy.emailPlaceholder;
-
-    document.querySelectorAll('.zn-portal-tab').forEach((tab) => {
-      const isActive = tab.dataset.portal === key;
-      tab.classList.toggle('active', isActive);
-      tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
-    });
-  }
-
-  document.querySelectorAll('.zn-portal-tab').forEach((tab) => {
-    tab.addEventListener('click', () => znSetPortal(tab.dataset.portal));
-  });
-
-  function znTogglePwd() {
-    const input = document.getElementById('znPassword');
-    const icon = document.getElementById('znEyeIcon');
-    if (input.type === 'password') {
-      input.type = 'text';
-      icon.className = 'fa-regular fa-eye-slash';
+<script>  
+  funct n znTogglePwd() {
+    const input = docu    nt.getElementById('znPassword');
+      const icon = document      ElementById('znEyeIcon');
+    if (input.type    == 'passw      ) {
+      input.type = 't      ;
+      icon.className = 'fa-regular f    ey  e-s  lash';
     } else {
-      input.type = 'password';
-      icon.className = 'fa-regular fa-eye';
+      i  nput.type = 'password';
+      icon.className = 'fa-regular f  a-eye';
     }
   }
 
-  // Loading state on submit
-  const znLoginForm = document.getElementById('znLoginForm');
-  if (znLoginForm) {
+    // Loading state on submit
+  const znLoginForm       cument.ge ementById('znLoginForm');
+  if (znLoginFo      {
     znLoginForm.addEventListener('submit', () => {
-      const btn = document.getElementById('znLoginBtn');
-      const label = document.getElementById('znBtnLabel');
-      const icon = document.getElementById('znBtnIcon');
+        const bt = document.getElementById('znLoginBtn');         const la        document.getElementById('znBtnLabe             const icon = document.        mentById('znBtnIcon');
       if (btn) {
-        btn.style.pointerEvents = 'none';
+               tyle.poin rEvents = 'none';
         btn.style.opacity = '0.7';
-        if (label) label.textContent = 'Verifying...';
-        if (icon) icon.className = 'fa-solid fa-circle-notch fa-spin';
-      }
+            if (  lab  el) label.textContent = 'Verifyin  g...';
+        if (icon) icon.className = 'fa-solid fa-cir  cle-notch fa-spin'          }
     });
   }
-
-  // OTP auto-format + auto-submit
-  const znOtpInput = document.getElementById('znOtpInput');
+     // OTP auto-format + auto-submit
+  const znOt      ut = document.getElementById('znOtpInput');
   if (znOtpInput) {
-    znOtpInput.focus();
-    znOtpInput.addEventListener('input', (e) => {
-      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+      znOtpInput.focus();
+    znOtpInput.        ntListener('input', (e) => {
+      e.target.value = e.target.value.repl      /\    g, '  ') 6);
       if (e.target.value.length === 6) {
         setTimeout(() => document.getElementById('znOtpForm')?.submit(), 200);
       }

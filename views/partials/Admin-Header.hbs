@@ -53,6 +53,13 @@
             <span>Finance Team</span>
         </a>
         {{/if}}
+        {{#if isSuperuser}}
+        <a href="/finance" class="superuser-nav-item">
+            <i class="fa-solid fa-file-invoice-dollar"></i>
+            <span>Finance Portal</span>
+            <span class="su-badge">SU</span>
+        </a>
+        {{/if}}
         {{#if (or canManageTaxonomy isSuperuser)}}
         <a href="/admin/network/taxonomy" class="{{#ifEquals currentPage 'network-taxonomy'}}active{{/ifEquals}}">
             <i class="fa-solid fa-sitemap"></i>

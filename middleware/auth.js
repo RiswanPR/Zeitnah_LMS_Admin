@@ -167,62 +167,77 @@ const clearFinanceSession = (req) => {
 
 const verifyFinanceLogin = async (req, res, next) => {
   const sessionFinance = req.session?.finance;
-  if (!req.session?.financeloggedIn || !sessionFinance || !sessionFinance._id) {
-    if (isJsonRequest(req)) {
-      return res.status(401).json({ success: false, message: 'Unauthorized. Please sign in to Finance Portal.' });
+    const sessionAdmin = req.session?.admin;
+
+    let candidateId = null;
+    let viaAdminSession = false;
+
+    if (req.session?.financeloggedIn && sessionFinance?._id) {
+      candidateId = sessionFinance._id;
+    } else if (req.session?.adminloggedIn && sessionAdmin?._id) {
+      candidateId = sessionAdmin._id;
+      viaAdminSession = true;
     }
-    return res.redirect('/login?role=finance');
-  }
 
-  if (!ObjectId.isValid(sessionFinance._id)) {
-    clearFinanceSession(req);
-    if (isJsonRequest(req)) {
-      return res.status(401).json({ success: false, message: 'Invalid finance session.' });
+    if (!candidateId) {
+      if (isJsonRequest(req)) {
+        return res.status(401).json({ success: false, message: 'Unauthorized. Please sign in to Finance Portal.' });
+      }
+      return res.redirect('/login');
     }
-    return res.redirect('/login?role=finance');
-  }
 
-  let liveAccount;
-  try {
-    liveAccount = await financeHelper.findAccountForAuthById(sessionFinance._id, { throwOnError: true });
-  } catch (err) {
-    logger.error('Finance session DB verification failed:', err.message);
-    return handleAuthFailure(req, res, { status: 503 });
-  }
+      if (!ObjectId.isValid(candidateId)) {
+        if (!viaAdminSession) clearFinanceSession(req);
+        if (isJsonRequest(req)) {
+          return res.status(401).json({ success: false, message: 'Invalid finance session.' });
+        }
+        return res.redirect('/login');
+      }
 
-  if (
-    !liveAccount ||
-    liveAccount.status !== 'active' ||
-    !permissionsHelper.hasFinanceAccess(liveAccount)
-  ) {
-    clearFinanceSession(req);
-    if (isJsonRequest(req)) {
-      return res.status(401).json({ success: false, message: 'Finance access revoked or unavailable.' });
-    }
-    return res.redirect('/login?role=finance');
-  }
+      let liveAccount;
+      try {
+        liveAccount = await financeHelper.findAccountForAuthById(candidateId, { throwOnError: true });
+      } catch (err) {
+        logger.error('Finance session DB verification failed:', err.message);
+        return handleAuthFailure(req, res, { status: 503 });
+      }
 
-  const safeFinance = financeHelper.sanitizeFinanceMember(liveAccount);
-  req.session.finance = safeFinance;
-  res.locals.sessionFinance = safeFinance;
-  res.locals.financePanel = true;
-  res.locals.admins = false;
-  res.locals.teacherPanel = false;
-  res.locals.isSuperuser = safeFinance.role === 'superuser';
-  res.locals.canManageFinanceTeam = permissionsHelper.hasCapability(safeFinance, 'manage_finance_team');
-  res.locals.canManageCoursePricing = permissionsHelper.hasCapability(safeFinance, 'manage_course_pricing');
-  res.locals.canRecordPayments = permissionsHelper.hasCapability(safeFinance, 'record_payments');
-  res.locals.canEnforceFeeAccess = permissionsHelper.hasCapability(safeFinance, 'enforce_fee_access');
-  res.locals.canViewFinanceReports = permissionsHelper.hasCapability(safeFinance, 'view_finance_reports');
+      if (
+        !liveAccount ||
+        liveAccount.status !== 'active' ||
+        !permissionsHelper.hasFinanceAccess(liveAccount)
+      ) {
+        if (!viaAdminSession) clearFinanceSession(req);
+        if (isJsonRequest(req)) {
+          return res.status(401).json({ success: false, message: 'Finance access revoked or unavailable.' });
+        }
+        return res.redirect(viaAdminSession ? '/' : '/login');
+      }
 
-  return next();
-};
+      const safeFinance = financeHelper.sanitizeFinanceMember(liveAccount);
+      if (!viaAdminSession) {
+        req.session.finance = safeFinance;
+      }
+      res.locals.sessionFinance = safeFinance;
+      res.locals.hasAdminSession = Boolean(req.session?.adminloggedIn && sessionAdmin?._id);
+      res.locals.financePanel = true;
+      res.locals.admins = false;
+      res.locals.teacherPanel = false;
+      res.locals.isSuperuser = safeFinance.role === 'superuser';
+      res.locals.canManageFinanceTeam = permissionsHelper.hasCapability(safeFinance, 'manage_finance_team');
+      res.locals.canManageCoursePricing = permissionsHelper.hasCapability(safeFinance, 'manage_course_pricing');
+      res.locals.canRecordPayments = permissionsHelper.hasCapability(safeFinance, 'record_payments');
+      res.locals.canEnforceFeeAccess = permissionsHelper.hasCapability(safeFinance, 'enforce_fee_access');
+      res.locals.canViewFinanceReports = permissionsHelper.hasCapability(safeFinance, 'view_finance_reports');
 
-module.exports = {
-  regenerateSession,
-  verifyAdminLogin,
-  revalidateAdminSessionIfPresent,
-  verifyAdminOrTeacherLogin,
-  verifySuperuser,
-  verifyFinanceLogin
-};
+      return next();
+    };
+
+    module.exports = {
+      regenerateSession,
+      verifyAdminLogin,
+      revalidateAdminSessionIfPresent,
+      verifyAdminOrTeacherLogin,
+      verifySuperuser,
+      verifyFinanceLogin
+    };

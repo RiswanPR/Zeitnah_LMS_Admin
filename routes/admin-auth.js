@@ -52,58 +52,13 @@ const resendOtpLimiter = rateLimit({
 
 const OTP_EXPIRY_MS = 5 * 60 * 1000;
 
-const PORTAL_META = {
-  auto: {
-    brandSubtitle: 'Unified Staff Portal',
-    formSubtitle: 'Sign in with your Admin, Teacher, or Finance account',
-    emailPlaceholder: 'you@zeitnah.com'
-  },
-  admin: {
-    brandSubtitle: 'Admin Portal',
-    formSubtitle: 'Sign in to access the admin dashboard',
-    emailPlaceholder: 'admin@zeitnah.com'
-  },
-  teacher: {
-    brandSubtitle: 'Teacher LMS Portal',
-    formSubtitle: 'Sign in to access your teacher & course workspace',
-    emailPlaceholder: 'teacher@zeitnah.com'
-  },
-  finance: {
-    brandSubtitle: 'Finance Portal',
-    formSubtitle: 'Sign in to manage course pricing, fee ledgers & reports',
-    emailPlaceholder: 'finance@zeitnah.com'
-  }
-};
-
-const normalizeLoginPortal = (raw) => {
-  const value = String(raw || '').trim().toLowerCase();
-  if (value === 'finance' || value === 'finance_admin') return 'finance';
-  if (value === 'teacher' || value === 'educator') return 'teacher';
-  if (value === 'admin' || value === 'superuser') return 'admin';
-  return 'auto';
-};
-
-const buildLoginRedirectUrl = (portal) => (
-  portal && portal !== 'auto' ? `/login?role=${encodeURIComponent(portal)}` : '/login'
-);
-
 const buildLoginViewModel = (req, extra = {}) => {
   const otpSession = req.session.adminOtpLogin || null;
-  const portal = normalizeLoginPortal(extra.portal || req.query?.role || req.session?.loginPortal);
-  const meta = PORTAL_META[portal] || PORTAL_META.auto;
 
   return {
     admins: false,
     teacherPanel: false,
     financePanel: false,
-    selectedPortal: portal,
-    isPortalAuto: portal === 'auto',
-    isPortalAdmin: portal === 'admin',
-    isPortalTeacher: portal === 'teacher',
-    isPortalFinance: portal === 'finance',
-    portalBrandSubtitle: meta.brandSubtitle,
-    portalFormSubtitle: meta.formSubtitle,
-    portalEmailPlaceholder: meta.emailPlaceholder,
     loginErr: req.session.loginErr,
     otpErr: req.session.otpErr,
     otpInfo: req.session.otpInfo,
@@ -117,7 +72,6 @@ const clearLoginMessages = (req) => {
   req.session.loginErr = null;
   req.session.otpErr = null;
   req.session.otpInfo = null;
-  delete req.session.loginPortal;
 };
 
 const clearPendingAdminOtp = (req) => {
@@ -278,7 +232,7 @@ router.post('/superuser/add-admin', verifyLogin, verifySuperuser, async (req, re
   }
 });
 
-const completeFinanceLogin = async (req, res, account, portal) => {
+const completeFinanceLogin = async (req, res, account) => {
   if (account.status !== 'active') {
     logAudit(req, {
       action: 'finance.login.blocked',
@@ -288,9 +242,8 @@ const completeFinanceLogin = async (req, res, account, portal) => {
       status: 'failed',
       message: 'Suspended finance account login attempt'
     });
-    req.session.loginPortal = portal;
     req.session.loginErr = 'Your account is suspended. Please contact an administrator.';
-    return res.redirect(buildLoginRedirectUrl(portal));
+    return res.redirect('/login');
   }
 
   if (!permissionsHelper.hasFinanceAccess(account)) {
@@ -302,9 +255,8 @@ const completeFinanceLogin = async (req, res, account, portal) => {
       status: 'failed',
       message: 'Account lacks finance portal capabilities'
     });
-    req.session.loginPortal = portal;
     req.session.loginErr = 'Access denied: Your account is not authorized for the Finance Portal.';
-    return res.redirect(buildLoginRedirectUrl(portal));
+    return res.redirect('/login');
   }
 
   await regenerateSession(req);
@@ -325,169 +277,145 @@ const completeFinanceLogin = async (req, res, account, portal) => {
 };
 
 router.get('/login', (req, res, next) => {
-    const requestedPortal = normalizeLoginPortal(req.query?.role || req.session?.loginPortal);
-    if (requestedPortal === 'finance' && req.session?.financeloggedIn && req.session?.finance?._id) {
-      return res.redirect('/finance');
-    }
-    if (requestedPortal === 'teacher' && req.session?.teacherloggedIn && req.session?.teacher?._id) {
-      return res.redirect('/teacher/dashboard');
-    }
-    if (!['finance', 'teacher'].includes(requestedPortal) && req.session?.adminloggedIn) {
-      return res.redirect('/');
-    }
-    res.render('admin/login', buildLoginViewModel(req, { portal: requestedPortal }));
-    clearLoginMessages(req);
-  });
+  if (req.session?.adminloggedIn) {
+    return res.redirect('/');
+  }
+  if (req.session?.financeloggedIn && req.session?.finance?._id) {
+    return res.redirect('/finance');
+  }
+  if (req.session?.teacherloggedIn && req.session?.teacher?._id) {
+    return res.redirect('/teacher/dashboard');
+  }
+  res.render('admin/login', buildLoginViewModel(req));
+  clearLoginMessages(req);
+});
 
 router.post('/login', loginLimiter, async (req, res) => {
-  const portal = normalizeLoginPortal(req.body.portal || req.body.role || req.query?.role);
   try {
     const email = String(req.body.Email || req.body.email || '').trim().toLowerCase();
     const password = String(req.body.Password || req.body.password || '');
 
     if (!email || !password) {
-      req.session.loginPortal = portal;
       req.session.loginErr = 'Email and password are required.';
-      return res.redirect(buildLoginRedirectUrl(portal));
+      return res.redirect('/login');
     }
 
-    // ── Dedicated Finance Portal flow (includes superuser / finance-authorized admins & finance team) ──
-    if (portal === 'finance') {
-      const financeAccount = await financeHelper.findAccountForAuthByEmail(email, { includeSecrets: true });
-      const validFinancePassword = await financeHelper.verifyFinancePassword(financeAccount, password);
+    // ── 1. Try Admin login first (OTP flow) ──
+    const admin = await adminHelpers.getAdminByEmail(email, { includeSecrets: true });
+    const validPassword = await adminHelpers.verifyAdminPassword(admin, password);
 
-        if (financeAccount && validFinancePassword) {
-          return await completeFinanceLogin(req, res, financeAccount, portal);
-        }
+    if (admin && validPassword) {
+      const otp = generateOtp();
+
+      await mailHelpers.sendAdminOtpEmail(admin.Email, otp);
+
+      req.session.adminOtpLogin = {
+        adminId: String(admin._id),
+        email: admin.Email,
+        otpHash: hashOtp(otp),
+        expiresAt: Date.now() + OTP_EXPIRY_MS
+      };
+
+      clearLoginMessages(req);
+      req.session.otpInfo = 'We sent a 6-digit OTP to your email address.';
+      logAudit(req, {
+        action: 'admin.login.otp_sent',
+        entityType: 'admin',
+        entityId: admin._id,
+        entityName: admin.Email,
+        message: 'Admin login OTP sent'
+      });
+      return res.redirect('/login');
+    }
+
+    // ── 2. Auto-detect Finance Team account (email + password, no OTP) ──
+    const financeMember = await financeHelper.getFinanceMemberByEmail(email, { includeSecrets: true });
+    const validFinancePassword = await financeHelper.verifyFinancePassword(financeMember, password);
+
+    if (financeMember && validFinancePassword) {
+      return await completeFinanceLogin(req, res, financeMember);
+    }
+
+    // ── 3. Try Teacher / Educator login (email + password, no OTP) ──
+    const teacher = await teacherHelpers.getTeacherByEmail(email, { includeSecrets: true });
+    const validTeacherPassword = await teacherHelpers.verifyTeacherPassword(teacher, password);
+
+    if (teacher && validTeacherPassword) {
+      if (teacher.status === 'disabled') {
+        req.session.loginErr = 'Your account has been disabled. Please contact the administrator.';
+        return res.redirect('/login');
       }
 
-      // ── Try Admin login first (for 'auto' and 'admin') ──
-      if (portal === 'auto' || portal === 'admin') {
-        const admin = await adminHelpers.getAdminByEmail(email, { includeSecrets: true });
-        const validPassword = await adminHelpers.verifyAdminPassword(admin, password);
+      await regenerateSession(req);
+      req.session.teacherloggedIn = true;
+      req.session.teacher = teacherHelpers.sanitizeTeacherForSession(teacher);
+      rotateCsrfToken(req, res);
+      clearLoginMessages(req);
+      logAudit(req, {
+        action: 'teacher.login.success',
+        entityType: 'teacher',
+        entityId: teacher._id,
+        entityName: teacher.email,
+        message: 'Teacher logged in'
+      });
+      return res.redirect('/teacher/dashboard');
+    }
 
-        if (admin && validPassword) {
-          // ── Existing admin OTP flow ──
-          const otp = generateOtp();
+    // ── 4. Try Educator login (canonical platform user with primaryRole: 'EDUCATOR') ──
+    const bcryptModule = require('bcrypt');
+    const educatorUser = await db.get().collection(collection.STUDENTS_COLLECTION).findOne({
+      email,
+      primaryRole: 'EDUCATOR'
+    });
 
-        await mailHelpers.sendAdminOtpEmail(admin.Email, otp);
-
-        req.session.adminOtpLogin = {
-          adminId: String(admin._id),
-          email: admin.Email,
-          otpHash: hashOtp(otp),
-          expiresAt: Date.now() + OTP_EXPIRY_MS
-        };
-
-            clearLoginMessages(req);
-            req.session.otpInfo = 'We sent a 6-digit OTP to your email address.';
-            logAudit(req, {
-              action: 'admin.login.otp_sent',
-              entityType: 'admin',
-              entityId: admin._id,
-              entityName: admin.Email,
-              message: 'Admin login OTP sent'
-            });
-            return res.redirect('/login');
-          }
+    if (educatorUser && (educatorUser.Password || educatorUser.password)) {
+      const match = await bcryptModule.compare(password, educatorUser.Password || educatorUser.password);
+      if (match) {
+        if (educatorUser.account_Status?.isBlocked) {
+          req.session.loginErr = 'Your account has been disabled. Please contact the administrator.';
+          return res.redirect('/login');
         }
 
-        // ── Auto-detect Finance Team account (email + password, no OTP) ──
-        if (portal === 'auto') {
-          const financeMember = await financeHelper.getFinanceMemberByEmail(email, { includeSecrets: true });
-          const validFinanceMemberPassword = await financeHelper.verifyFinancePassword(financeMember, password);
-
-          if (financeMember && validFinanceMemberPassword) {
-            return await completeFinanceLogin(req, res, financeMember, portal);
-          }
+        let bridgedTeacher = await teacherHelpers.getTeacherByEmail(email);
+        if (!bridgedTeacher) {
+          bridgedTeacher = await teacherHelpers.createTeacherBridgeForUser(educatorUser);
         }
 
-        // ── Try Teacher / Educator login (for 'auto' and 'teacher', email + password, no OTP) ──
-        if (portal === 'auto' || portal === 'teacher') {
-          const teacher = await teacherHelpers.getTeacherByEmail(email, { includeSecrets: true });
-          const validTeacherPassword = await teacherHelpers.verifyTeacherPassword(teacher, password);
+        await regenerateSession(req);
+        req.session.teacherloggedIn = true;
+        req.session.teacher = teacherHelpers.sanitizeTeacherForSession(bridgedTeacher);
+        rotateCsrfToken(req, res);
+        clearLoginMessages(req);
+        logAudit(req, {
+          action: 'educator.login.success',
+          entityType: 'teacher',
+          entityId: bridgedTeacher._id,
+          entityName: educatorUser.email,
+          message: 'Educator logged in to LMS'
+        });
+        return res.redirect('/teacher/dashboard');
+      }
+    }
 
-                if (teacher && validTeacherPassword) {
-                  if (teacher.status === 'disabled') {
-                    req.session.loginPortal = portal;
-                    req.session.loginErr = 'Your account has been disabled. Please contact the administrator.';
-                    return res.redirect(buildLoginRedirectUrl(portal));
-                  }
+    // ── All flows failed ──
+    clearPendingAdminOtp(req);
+    req.session.loginErr = 'Invalid email or password.';
+    logAudit(req, {
+      action: 'login.failed',
+      entityType: 'auth',
+      entityName: email,
+      status: 'failed',
+      message: 'Invalid login attempt'
+    });
+    return res.redirect('/login');
 
-                  await regenerateSession(req);
-                  req.session.teacherloggedIn = true;
-                  req.session.teacher = teacherHelpers.sanitizeTeacherForSession(teacher);
-                  rotateCsrfToken(req, res);
-                  clearLoginMessages(req);
-                  logAudit(req, {
-                    action: 'teacher.login.success',
-                    entityType: 'teacher',
-          entityId: teacher._id,
-                    entityName: teacher.email,
-                    message: 'Teacher logged in'
-                  });
-                  return res.redirect('/teacher/dashboard');
-                }
-
-                // ── Try Educator login (canonical platform user with primaryRole: 'EDUCATOR') ──
-                const bcryptModule = require('bcrypt');
-                const educatorUser = await db.get().collection(collection.STUDENTS_COLLECTION).findOne({
-                  email,
-                  primaryRole: 'EDUCATOR'
-                });
-
-                if (educatorUser && (educatorUser.Password || educatorUser.password)) {
-                  const match = await bcryptModule.compare(password, educatorUser.Password || educatorUser.password);
-                  if (match) {
-                    if (educatorUser.account_Status?.isBlocked) {
-                      req.session.loginPortal = portal;
-                      req.session.loginErr = 'Your account has been disabled. Please contact the administrator.';
-                      return res.redirect(buildLoginRedirectUrl(portal));
-                    }
-
-                    let bridgedTeacher = await teacherHelpers.getTeacherByEmail(email);
-                    if (!bridgedTeacher) {
-                      bridgedTeacher = await teacherHelpers.createTeacherBridgeForUser(educatorUser);
-                    }
-
-                    await regenerateSession(req);
-                    req.session.teacherloggedIn = true;
-                    req.session.teacher = teacherHelpers.sanitizeTeacherForSession(bridgedTeacher);
-                    rotateCsrfToken(req, res);
-                    clearLoginMessages(req);
-                    logAudit(req, {
-                      action: 'educator.login.success',
-                      entityType: 'teacher',
-                      entityId: bridgedTeacher._id,
-                      entityName: educatorUser.email,
-                      message: 'Educator logged in to LMS'
-                    });
-                    return res.redirect('/teacher/dashboard');
-                  }
-                }
-              }
-
-              // ── All matching flows failed ──
-              clearPendingAdminOtp(req);
-              req.session.loginPortal = portal;
-              req.session.loginErr = 'Invalid email or password.';
-              logAudit(req, {
-                action: portal === 'finance' ? 'finance.login.failed' : 'login.failed',
-                entityType: portal === 'finance' ? 'finance_auth' : 'auth',
-                entityName: email,
-                status: 'failed',
-                message: 'Invalid login attempt'
-              });
-              return res.redirect(buildLoginRedirectUrl(portal));
-
-            } catch (error) {
-              logger.error('Login error:', error);
-              clearPendingAdminOtp(req);
-              req.session.loginPortal = portal;
-              req.session.loginErr = error.message || 'Login failed.';
-              return res.redirect(buildLoginRedirectUrl(portal));
-            }
-          });
+  } catch (error) {
+    logger.error('Login error:', error);
+    clearPendingAdminOtp(req);
+    req.session.loginErr = error.message || 'Login failed.';
+    return res.redirect('/login');
+  }
+});
 
 router.post('/login/verify-otp', otpLimiter, async (req, res) => {
   try {

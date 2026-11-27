@@ -40,12 +40,19 @@ router.use((req, res, next) => {
   next();
 });
 
-// GET /finance/login -> unified /login page
+// GET /finance/login -> unified /login page (or /finance if already authorized)
 router.get('/login', (req, res) => {
   if (req.session?.financeloggedIn && req.session?.finance?._id) {
     return res.redirect('/finance');
   }
-  return res.redirect('/login?role=finance');
+  if (
+    req.session?.adminloggedIn &&
+    req.session?.admin?._id &&
+    permissionsHelper.hasFinanceAccess(req.session.admin)
+  ) {
+    return res.redirect('/finance');
+  }
+  return res.redirect('/login');
 });
 
 // POST /finance/login
@@ -62,7 +69,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
       if (req.session) {
         req.session.loginErr = 'Email and password are required.';
       }
-      return res.redirect('/login?role=finance');
+      return res.redirect('/login');
     }
 
     const account = await financeHelper.findAccountForAuthByEmail(email, { includeSecrets: true });
@@ -82,7 +89,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
       if (req.session) {
         req.session.loginErr = 'Invalid email or password.';
       }
-      return res.redirect('/login?role=finance');
+      return res.redirect('/login');
     }
 
     if (account.status !== 'active') {
@@ -100,7 +107,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
       if (req.session) {
         req.session.loginErr = 'Your account is suspended. Please contact an administrator.';
       }
-      return res.redirect('/login?role=finance');
+      return res.redirect('/login');
     }
 
     if (!permissionsHelper.hasFinanceAccess(account)) {
@@ -118,7 +125,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
       if (req.session) {
         req.session.loginErr = 'Access denied: Your account is not authorized for the Finance Portal.';
       }
-      return res.redirect('/login?role=finance');
+      return res.redirect('/login');
     }
 
     await regenerateSession(req);
@@ -147,7 +154,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
     if (req.session) {
       req.session.loginErr = 'Login failed. Please try again.';
     }
-    return res.redirect('/login?role=finance');
+    return res.redirect('/login');
   }
 });
 

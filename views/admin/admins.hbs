@@ -103,8 +103,10 @@
 
             <td>
               <button
+                type="button"
                 class="btn-delete-admin"
-                onclick="confirmDeleteAdmin('{{this._id}}', '{{this.Name}}')"
+                data-admin-id="{{this._id}}"
+                data-admin-name="{{this.Name}}"
                 title="Delete admin"
               >
                 <i class="fa-solid fa-trash-can"></i>
@@ -388,10 +390,21 @@
 </style>
 
 <script>
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.btn-delete-admin').forEach((btn) => {
+    btn.addEventListener('click', function () {
+      const adminId = btn.dataset.adminId || '';
+      const adminName = btn.dataset.adminName || '';
+      confirmDeleteAdmin(adminId, adminName);
+    });
+  });
+});
+
 function confirmDeleteAdmin(adminId, adminName) {
+  if (!adminId) return;
   Swal.fire({
     title: 'Delete Admin?',
-    html: `Are you sure you want to delete <strong>${adminName || 'this admin'}</strong>?<br><small style="color:#9ca3af">This action cannot be undone.</small>`,
+    text: `Are you sure you want to delete ${adminName || 'this admin'}? This action cannot be undone.`,
     icon: 'warning',
     showCancelButton: true,
     confirmButtonColor: '#ef4444',

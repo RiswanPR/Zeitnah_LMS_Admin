@@ -2,11 +2,8 @@ const logger = require('../Helpers/logger');
 var express = require('express');
 var router = express.Router();
 const teacherHelper = require('../Helpers/teacher-helper');
-const auditHelper = require('../Helpers/audit-helper');
-
-const logAudit = (req, data) => {
-  auditHelper.logAction({ req, ...data });
-};
+const { logAudit } = require('../middleware/audit');
+const { validateObjectIds } = require('../middleware/validation');
 const assignmentHelper = require('../Helpers/assignment-helper');
 const courseHelper = require('../Helpers/course-helper');
 const classHelper = require('../Helpers/class-helper');
@@ -27,6 +24,7 @@ const ffprobeStatic = require('ffprobe-static');
 const { getVideoDurationInSeconds } = require('get-video-duration');
 const { decorateClass, decorateCourse, decorateProfileImage } = require('../Helpers/image-url-helper');
 const gamificationHelper = require('../Helpers/gamification-helper');
+const { verifyCsrf } = require('../middleware/csrf');
 
 // ═══════════════════════════════════════════════════
 // GUARDS
@@ -90,8 +88,10 @@ const verifyTeacherLogin = async (req, res, next) => {
     return next();
   } catch (err) {
     logger.error('verifyTeacherLogin state check error:', err.message);
-    // On unexpected errors, fail open (let session through) to avoid DoS
-    return next();
+    if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.is?.('json') || ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      return res.status(503).json({ success: false, message: 'Authentication verification temporarily unavailable.' });
+    }
+    return res.status(503).render('error', { message: 'Service temporarily unavailable. Please try again shortly.' });
   }
 };
 
@@ -115,33 +115,22 @@ const checkTeacherStudentAccess = async (req, res, next) => {
   next();
 };
 
-const validateObjectIds = (paramNames) => {
-  return (req, res, next) => {
-    for (const name of paramNames) {
-      const value = req.params[name] || req.body[name] || req.query[name];
-      if (value && !ObjectId.isValid(value)) {
-        if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
-          return res.status(400).json({ success: false, error: `Invalid parameter: ${name}` });
-        }
-        return res.status(400).render('error', { message: `Invalid identifier: ${name}` });
-      }
-    }
-    next();
-  };
-};
-
 // ═══════════════════════════════════════════════════
 // INJECT TEACHER INTO ALL TEMPLATES
 // ═══════════════════════════════════════════════════
 router.use(async (req, res, next) => {
   try {
     if (req.session.teacher) {
+      req.session.teacher = teacherHelper.sanitizeTeacherForSession(req.session.teacher);
       await decorateProfileImage(req.session.teacher, 'profileImage');
     }
   } catch (err) {
     logger.warn('Teacher session image signing warning:', err.message);
   }
-  res.locals.sessionTeacher = req.session.teacher || null;
+  res.locals.admins = false;
+  res.locals.sessionTeacher = req.session.teacher
+    ? teacherHelper.sanitizeTeacherForSession(req.session.teacher)
+    : null;
   res.locals.teacherPanel = true;
   next();
 });
@@ -257,7 +246,7 @@ router.get('/chapters/classes/:uniqueCode', verifyTeacherLogin, async (req, res)
 router.get('/chapters/edit-class/:chapterCode/:classId', verifyTeacherLogin, async (req, res) => {
   try {
     const { chapterCode, classId } = req.params;
-    
+
     const course = await db.get()
       .collection(collection.COURSE_COLLECTION)
       .findOne({ 'chapters.uniqueCode': chapterCode });
@@ -291,10 +280,10 @@ router.get('/chapters/edit-class/:chapterCode/:classId', verifyTeacherLogin, asy
   }
 });
 
-router.post('/chapters/edit-class/:chapterCode/:classId', verifyTeacherLogin, uploadClass.fields([{ name: 'video', maxCount: 1 }]), async (req, res) => {
+router.post('/chapters/edit-class/:chapterCode/:classId', verifyTeacherLogin, uploadClass.fields([{ name: 'video', maxCount: 1 }]), verifyCsrf, async (req, res) => {
   try {
     const { chapterCode, classId } = req.params;
-    
+
     const course = await db.get()
       .collection(collection.COURSE_COLLECTION)
       .findOne({ 'chapters.uniqueCode': chapterCode });
@@ -313,7 +302,7 @@ router.post('/chapters/edit-class/:chapterCode/:classId', verifyTeacherLogin, up
 
     let newThumbnailUrl = req.body.coverImageUrl || null;
     if (newThumbnailUrl) {
-        data.thumbnailUrl = newThumbnailUrl;
+      data.thumbnailUrl = newThumbnailUrl;
     }
 
     await classHelper.updateClass(chapterCode, classId, data, files);
@@ -339,7 +328,7 @@ router.post('/chapters/edit-class/:chapterCode/:classId', verifyTeacherLogin, up
 router.post('/chapters/delete-class/:chapterCode/:classId', verifyTeacherLogin, async (req, res) => {
   try {
     const { chapterCode, classId } = req.params;
-    
+
     const course = await db.get()
       .collection(collection.COURSE_COLLECTION)
       .findOne({ 'chapters.uniqueCode': chapterCode });
@@ -409,6 +398,7 @@ router.post(
   uploadClass.fields([
     { name: 'video', maxCount: 1 }
   ]),
+  verifyCsrf,
   async (req, res) => {
     const isAjax = req.xhr || req.headers['x-requested-with'] === 'XMLHttpRequest';
 
@@ -421,7 +411,7 @@ router.post(
         const owns = await teacherHelper.teacherOwnsCourse(req.session.teacher._id, course._id);
         if (!owns) {
           if (req.files?.video?.[0]?.path && fs.existsSync(req.files.video[0].path)) {
-            try { fs.unlinkSync(req.files.video[0].path); } catch (e) {}
+            try { fs.unlinkSync(req.files.video[0].path); } catch (e) { }
           }
           return isAjax
             ? res.status(403).json({ success: false, error: 'Access Denied' })
@@ -431,7 +421,7 @@ router.post(
 
       if (!req.body.coverImageUrl) {
         if (req.files?.video?.[0]?.path && fs.existsSync(req.files.video[0].path)) {
-          try { fs.unlinkSync(req.files.video[0].path); } catch (e) {}
+          try { fs.unlinkSync(req.files.video[0].path); } catch (e) { }
         }
         const msg = 'Class cover image is required. Please select one from the Media Library.';
         return isAjax
@@ -492,7 +482,7 @@ router.post(
 
     } catch (err) {
       if (req.files?.video?.[0]?.path && fs.existsSync(req.files.video[0].path)) {
-        try { fs.unlinkSync(req.files.video[0].path); } catch (e) {}
+        try { fs.unlinkSync(req.files.video[0].path); } catch (e) { }
       }
       logger.error('Teacher Add Class Route Error:', err.message);
       return isAjax
@@ -505,7 +495,7 @@ router.post(
 // ═══════════════════════════════════════════════════
 // ADD CHAPTER (teacher)
 // ═══════════════════════════════════════════════════
-router.post('/courses/:id/add-chapter', verifyTeacherLogin, validateObjectIds(['id']), checkTeacherCourseOwnership, parseForm, async (req, res) => {
+router.post('/courses/:id/add-chapter', verifyTeacherLogin, validateObjectIds(['id']), checkTeacherCourseOwnership, parseForm, verifyCsrf, async (req, res) => {
   try {
     const courseId = req.params.id;
     const uniqueCode = Date.now() + courseId;
@@ -526,7 +516,7 @@ router.post('/courses/:id/add-chapter', verifyTeacherLogin, validateObjectIds(['
 // ═══════════════════════════════════════════════════
 // EDIT CHAPTER (teacher)
 // ═══════════════════════════════════════════════════
-router.post('/courses/:courseId/chapters/:uniqueCode/edit', verifyTeacherLogin, validateObjectIds(['courseId']), checkTeacherCourseOwnership, parseForm, async (req, res) => {
+router.post('/courses/:courseId/chapters/:uniqueCode/edit', verifyTeacherLogin, validateObjectIds(['courseId']), checkTeacherCourseOwnership, parseForm, verifyCsrf, async (req, res) => {
   try {
     await courseHelper.updateChapterUltraSafe(
       req.params.courseId,
@@ -699,7 +689,7 @@ router.get('/profile', verifyTeacherLogin, async (req, res) => {
 // ═══════════════════════════════════════════════════
 // PROFILE — UPDATE
 // ═══════════════════════════════════════════════════
-router.post('/profile/update', verifyTeacherLogin, uploadTeacher.single('profileImage'), async (req, res) => {
+router.post('/profile/update', verifyTeacherLogin, uploadTeacher.single('profileImage'), verifyCsrf, async (req, res) => {
   try {
     const teacher = req.session.teacher;
     let profileImage = null;
@@ -719,7 +709,7 @@ router.post('/profile/update', verifyTeacherLogin, uploadTeacher.single('profile
 
     // Refresh session
     const updated = await teacherHelper.getTeacherById(teacher._id);
-    req.session.teacher = updated;
+    req.session.teacher = teacherHelper.sanitizeTeacherForSession(updated);
 
     res.json({ success: true });
   } catch (err) {
@@ -829,7 +819,7 @@ router.post('/chapters/:chapterId/classes/update-order', verifyTeacherLogin, asy
     if (!Array.isArray(classIds)) {
       return res.status(400).json({ success: false, message: 'Invalid data' });
     }
-    
+
     // Security: check if teacher owns the course for this chapter
     const course = await db.get()
       .collection(collection.COURSE_COLLECTION)
@@ -937,6 +927,7 @@ router.post(
   validateObjectIds(['classId']),
   checkTeacherChapterAccess,
   uploadExercise.single('file'),
+  verifyCsrf,
   async (req, res) => {
     try {
       if (!req.file) {
@@ -1043,6 +1034,7 @@ router.post(
   validateObjectIds(['exerciseId', 'classId']),
   checkTeacherChapterAccess,
   uploadExercise.single('file'),
+  verifyCsrf,
   async (req, res) => {
     try {
       let filePayload = null;

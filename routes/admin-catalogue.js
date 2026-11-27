@@ -17,11 +17,12 @@
 
 const express = require('express');
 const router = express.Router();
-const crypto = require('crypto');
 const logger = require('../Helpers/logger');
 const catalogueAdmin = require('../Helpers/catalogue-admin-helper');
 const permissionsHelper = require('../Helpers/permissions-helper');
 const { requireCapability } = permissionsHelper;
+const adminHelper = require('../Helpers/admin-helper');
+const { ensureCsrfToken, verifyCsrf } = require('../middleware/csrf');
 
 // Authentication guard
 const verifyLogin = (req, res, next) => {
@@ -34,25 +35,9 @@ const verifyLogin = (req, res, next) => {
   res.redirect('/login');
 };
 
-// CSRF token verification middleware
-const verifyCsrf = (req, res, next) => {
-  const token = req.body?._csrf || req.headers['x-csrf-token'] || req.headers['csrf-token'];
-  const sessionToken = req.session?.csrfToken;
-
-  if (!sessionToken || !token || token !== sessionToken) {
-    if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.is('json')) {
-      return res.status(403).json({ success: false, message: 'Forbidden: Invalid or missing CSRF token.' });
-    }
-    return res.status(403).render('error', {
-      message: 'Forbidden: Invalid or missing CSRF token. Please refresh the page and try again.',
-    });
-  }
-  next();
-};
-
 // Common admin locals & CSRF token injector
-router.use((req, res, next) => {
-  const admin = req.session?.admin || null;
+router.use(ensureCsrfToken, (req, res, next) => {
+  const admin = adminHelper.sanitizeAdminForSession(req.session?.admin);
   res.locals.admins = true;
   res.locals.sessionAdmin = admin;
   res.locals.isSuperuser = admin?.role === 'superuser';
@@ -63,13 +48,6 @@ router.use((req, res, next) => {
   // Handle flash-style feedback queries
   if (req.query.success) res.locals.successMessage = String(req.query.success);
   if (req.query.error) res.locals.errorMessage = String(req.query.error);
-
-  // Ensure session CSRF token
-  if (!req.session) req.session = {};
-  if (!req.session.csrfToken) {
-    req.session.csrfToken = crypto.randomBytes(32).toString('hex');
-  }
-  res.locals.csrfToken = req.session.csrfToken;
 
   next();
 });

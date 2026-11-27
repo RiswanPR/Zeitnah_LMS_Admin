@@ -12,6 +12,7 @@ const permissionsHelper = require('./permissions-helper');
 const usernameHelper = require('./username-helper');
 const verificationHelper = require('./verification-helper');
 const { deleteFromS3 } = require('../config/s3-storage');
+const { escapeRegex } = require('./regex-helper');
 // Lazy-load to avoid circular deps; call via getter
 let _teacherHelper = null;
 const teacherHelper = () => {
@@ -19,7 +20,7 @@ const teacherHelper = () => {
   return _teacherHelper;
 };
 
-const escapeRegex = (str) => String(str).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// escapeRegex imported from ./regex-helper
 
 const isValidObjectId = (id) => {
   if (!id) return false;
@@ -192,13 +193,14 @@ const assignUserRole = async (userId, newRole, actor, req, reason = '') => {
       );
       if (platformUser && platformUser.email) {
         const emailStr = String(platformUser.email);
+        const escapedEmail = escapeRegex(emailStr);
         await database.collection('sessions').deleteMany({
           $or: [
-            { session: { $regex: emailStr } },
+            { session: { $regex: escapedEmail } },
             { 'session.teacher.email': emailStr },
             { 'session.teacher.Email': emailStr }
           ]
-        }).catch(() => {});
+        }).catch(() => { });
       }
     } catch (sessErr) {
       logger.warn(`Could not clear teacher sessions on educator revocation for userId=${userId}: ${sessErr.message}`);
@@ -215,7 +217,7 @@ const assignUserRole = async (userId, newRole, actor, req, reason = '') => {
   await database.collection(collection.COMMUNITY_PROFILES_COLLECTION).updateOne(
     { userId: new ObjectId(userId) },
     { $set: { primaryRole: normalizedRole, role: normalizedRole.toLowerCase(), updatedAt: new Date() } }
-  ).catch(() => {});
+  ).catch(() => { });
 
   const cleanReason = String(reason || (normalizedRole === 'EDUCATOR' ? 'Promoted to Educator' : 'Role updated via admin governance')).trim();
 
@@ -643,7 +645,7 @@ const changeUserUsername = async (userId, { newUsername, reason = '' }, actor, r
   await database.collection(collection.COMMUNITY_PROFILES_COLLECTION).updateOne(
     { userId: new ObjectId(userId) },
     { $set: { username: normalized, updatedAt: new Date() } }
-  ).catch(() => {});
+  ).catch(() => { });
 
   await auditHelper.logAction({
     req,

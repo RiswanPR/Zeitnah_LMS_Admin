@@ -3,14 +3,11 @@
 require('dotenv').config();
 
 const logger = require('../Helpers/logger');
+const db = require('../config/connection');
 
-// Top-level crash prevention for production
+// Top-level rejection logging & fatal uncaughtException fail-fast shutdown
 process.on('unhandledRejection', (reason) => {
   logger.error('Unhandled Promise Rejection:', reason?.stack || reason?.message || reason);
-});
-
-process.on('uncaughtException', (error) => {
-  logger.error('Uncaught Exception:', error?.stack || error?.message || error);
 });
 
 /**
@@ -31,6 +28,34 @@ app.set('port', port);
  */
 var server = http.createServer(app);
 
+let isShuttingDown = false;
+process.on('uncaughtException', (error) => {
+  logger.error('Uncaught Exception — shutting down:', error?.stack || error?.message || error);
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  const forceExitTimer = setTimeout(() => {
+    process.exit(1);
+  }, 5000);
+  forceExitTimer.unref();
+
+  const closeDatabaseAndExit = () => {
+    Promise.resolve()
+      .then(() => (typeof db.close === 'function' ? db.close() : undefined))
+      .catch(() => { })
+      .finally(() => {
+        clearTimeout(forceExitTimer);
+        process.exit(1);
+      });
+  };
+
+  if (server && server.listening) {
+    server.close(closeDatabaseAndExit);
+  } else {
+    closeDatabaseAndExit();
+  }
+});
+
 /**
  * Listen on provided port.
  */
@@ -39,10 +64,10 @@ var server = http.createServer(app);
 // A 5 GB video at 50 Mbps takes ~14 minutes just for the browser→server
 // transfer, plus additional time for server→S3/VdoCipher re-upload.
 // Without these overrides uploads >~3 GB are forcibly terminated.
-server.requestTimeout   = 3600000;  // 1 hour — total time for the full request
-server.headersTimeout   = 3660000;  // Must exceed requestTimeout (Node.js requirement)
-server.keepAliveTimeout =   65000;  // Slightly above common LB idle timeout (60 s)
-server.timeout          = 3600000;  // Socket inactivity timeout (mirrors requestTimeout)
+server.requestTimeout = 3600000;  // 1 hour — total time for the full request
+server.headersTimeout = 3660000;  // Must exceed requestTimeout (Node.js requirement)
+server.keepAliveTimeout = 65000;  // Slightly above common LB idle timeout (60 s)
+server.timeout = 3600000;  // Socket inactivity timeout (mirrors requestTimeout)
 
 server.listen(port);
 server.on('error', onError);
@@ -52,54 +77,54 @@ server.on('listening', onListening);
  * Normalize port
  */
 function normalizePort(val) {
-    const port = parseInt(val, 10);
+  const port = parseInt(val, 10);
 
-    if (isNaN(port)) return val;
-    if (port >= 0) return port;
+  if (isNaN(port)) return val;
+  if (port >= 0) return port;
 
-    return false;
+  return false;
 }
 
 /**
  * Event listener for HTTP server "error"
  */
 function onError(error) {
-    if (error.syscall !== 'listen') {
-        throw error;
-    }
+  if (error.syscall !== 'listen') {
+    throw error;
+  }
 
-    const bind =
-        typeof port === 'string'
-            ? 'Pipe ' + port
-            : 'Port ' + port;
+  const bind =
+    typeof port === 'string'
+      ? 'Pipe ' + port
+      : 'Port ' + port;
 
-    switch (error.code) {
-        case 'EACCES':
-            console.error(bind + ' requires elevated privileges');
-            process.exit(1);
-            break;
+  switch (error.code) {
+    case 'EACCES':
+      console.error(bind + ' requires elevated privileges');
+      process.exit(1);
+      break;
 
-        case 'EADDRINUSE':
-            console.error(bind + ' is already in use');
-            process.exit(1);
-            break;
+    case 'EADDRINUSE':
+      console.error(bind + ' is already in use');
+      process.exit(1);
+      break;
 
-        default:
-            throw error;
-    }
+    default:
+      throw error;
+  }
 }
 
 /**
  * Event listener for HTTP server "listening"
  */
 function onListening() {
-    const addr = server.address();
+  const addr = server.address();
 
-    const bind =
-        typeof addr === 'string'
-            ? 'pipe ' + addr
-            : 'port ' + addr.port;
+  const bind =
+    typeof addr === 'string'
+      ? 'pipe ' + addr
+      : 'port ' + addr.port;
 
-    console.log("✅ Zeitnah running on " + bind);
-    debug('Listening on ' + bind);
+  console.log("✅ Zeitnah running on " + bind);
+  debug('Listening on ' + bind);
 }

@@ -5,15 +5,40 @@ const { ObjectId } = require('mongodb');
 const logger = require('./logger');
 
 const SALT_ROUNDS = 10;
+const SENSITIVE_ADMIN_PROJECTION = {
+  Password: 0,
+  password: 0,
+  otp: 0,
+  otpHash: 0,
+  tokens: 0,
+  refreshToken: 0
+};
+
+const sanitizeAdminForSession = (admin) => {
+  if (!admin || typeof admin !== 'object') return null;
+  const safe = {
+    _id: admin._id,
+    Name: admin.Name || admin.name || '',
+    Email: admin.Email || admin.email || '',
+    Phone_Number: admin.Phone_Number || '',
+    role: admin.role || 'admin'
+  };
+  if (Array.isArray(admin.capabilities)) {
+    safe.capabilities = admin.capabilities;
+  }
+  return safe;
+};
 
 // ─────────────────────────────────────────────
 // GET ADMIN BY EMAIL
 // ─────────────────────────────────────────────
-const getAdminByEmail = async (email) => {
+const getAdminByEmail = async (email, { includeSecrets = false } = {}) => {
   try {
+    if (!email) return null;
+    const options = includeSecrets ? {} : { projection: SENSITIVE_ADMIN_PROJECTION };
     const admin = await db.get()
       .collection(collection.ADMIN_COLLECTION)
-      .findOne({ Email: email.trim().toLowerCase() });
+      .findOne({ Email: email.trim().toLowerCase() }, options);
 
     return admin || null;
   } catch (err) {
@@ -25,157 +50,160 @@ const getAdminByEmail = async (email) => {
 // ─────────────────────────────────────────────
 // GET ADMIN BY ID
 // ─────────────────────────────────────────────
-const getAdminById = async (id) => {
-  try {
-    if (!ObjectId.isValid(id)) return null;
+  const getAdminById = async (id, { includeSecrets = false, throwOnError = false } = {}) => {
+    try {
+      if (!ObjectId.isValid(id)) return null;
 
-    const admin = await db.get()
-      .collection(collection.ADMIN_COLLECTION)
-      .findOne({ _id: new ObjectId(id) });
+      const options = includeSecrets ? {} : { projection: SENSITIVE_ADMIN_PROJECTION };
+      const admin = await db.get()
+        .collection(collection.ADMIN_COLLECTION)
+        .findOne({ _id: new ObjectId(id) }, options);
 
-    return admin || null;
-  } catch (err) {
-    logger.error('getAdminById Error:', err.message);
-    return null;
-  }
-};
-
-// ─────────────────────────────────────────────
-// VERIFY PASSWORD
-// ─────────────────────────────────────────────
-const verifyAdminPassword = async (admin, plainPassword) => {
-  if (!admin || !plainPassword) return false;
-
-  try {
-    return await bcrypt.compare(plainPassword, admin.Password);
-  } catch (err) {
-    logger.error('verifyAdminPassword Error:', err.message);
-    return false;
-  }
-};
-
-// ─────────────────────────────────────────────
-// ADD ADMIN  (called by superuser)
-// ─────────────────────────────────────────────
-const doSignupAdmin = async (body) => {
-  const name = String(body.Name || body.Username || '').trim();
-  const email = String(body.Email || '').trim().toLowerCase();
-  const password = String(body.Password || '');
-
-  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error('A valid name and email are required');
-  }
-  if (password.length < 8) {
-    throw new Error('Password must be at least 8 characters');
-  }
-
-  const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
-
-  const adminDoc = {
-    Name: name,
-    Email: email,
-    Password: hashedPassword,
-    Phone_Number: body.Phone_Number || '',
-    role: 'admin',                   // regular admin — only superuser can create
-    createdAt: new Date()
+      return admin || null;
+    } catch (err) {
+      logger.error('getAdminById Error:', err.message);
+      if (throwOnError) throw err;
+      return null;
+    }
   };
 
-  const result = await db.get()
-    .collection(collection.ADMIN_COLLECTION)
-    .insertOne(adminDoc);
+  // ─────────────────────────────────────────────
+  // VERIFY PASSWORD
+  // ─────────────────────────────────────────────
+  const verifyAdminPassword = async (admin, plainPassword) => {
+    if (!admin || !plainPassword) return false;
 
-  return { ...adminDoc, _id: result.insertedId };
-};
+    try {
+      return await bcrypt.compare(plainPassword, admin.Password);
+    } catch (err) {
+      logger.error('verifyAdminPassword Error:', err.message);
+      return false;
+    }
+  };
 
-// ─────────────────────────────────────────────
-// GET ALL ADMINS  (excludes superuser)
-// ─────────────────────────────────────────────
-const getAllAdmins = async () => {
-  try {
-    const admins = await db.get()
+  // ─────────────────────────────────────────────
+  // ADD ADMIN  (called by superuser)
+  // ─────────────────────────────────────────────
+  const doSignupAdmin = async (body) => {
+    const name = String(body.Name || body.Username || '').trim();
+    const email = String(body.Email || '').trim().toLowerCase();
+    const password = String(body.Password || '');
+
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error('A valid name and email are required');
+    }
+    if (password.length < 8) {
+      throw new Error('Password must be at least 8 characters');
+    }
+
+    const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
+
+    const adminDoc = {
+      Name: name,
+      Email: email,
+      Password: hashedPassword,
+      Phone_Number: body.Phone_Number || '',
+      role: 'admin',                   // regular admin — only superuser can create
+      createdAt: new Date()
+    };
+
+    const result = await db.get()
       .collection(collection.ADMIN_COLLECTION)
-      .find({ role: { $ne: 'superuser' } })
-      .sort({ createdAt: -1 })
-      .toArray();
+      .insertOne(adminDoc);
 
-    return admins;
-  } catch (err) {
-    logger.error('getAllAdmins Error:', err.message);
-    return [];
-  }
-};
+    return sanitizeAdminForSession({ ...adminDoc, _id: result.insertedId });
+  };
 
-// ─────────────────────────────────────────────
-// DELETE ADMIN
-// ─────────────────────────────────────────────
-const deleteAdmin = async (id) => {
-  try {
-    if (!ObjectId.isValid(id)) {
-      return { status: false, message: 'Invalid admin' };
+  // ─────────────────────────────────────────────
+  // GET ALL ADMINS  (excludes superuser)
+  // ─────────────────────────────────────────────
+  const getAllAdmins = async () => {
+    try {
+      const admins = await db.get()
+        .collection(collection.ADMIN_COLLECTION)
+        .find({ role: { $ne: 'superuser' } }, { projection: SENSITIVE_ADMIN_PROJECTION })
+        .sort({ createdAt: -1 })
+        .toArray();
+
+      return admins;
+    } catch (err) {
+      logger.error('getAllAdmins Error:', err.message);
+      return [];
     }
+  };
 
-    // never allow deleting superuser
-    const admin = await getAdminById(id);
-    if (!admin || admin.role === 'superuser') {
-      return { status: false, message: 'Cannot delete superuser' };
+  // ─────────────────────────────────────────────
+  // DELETE ADMIN
+  // ─────────────────────────────────────────────
+  const deleteAdmin = async (id) => {
+    try {
+      if (!ObjectId.isValid(id)) {
+        return { status: false, message: 'Invalid admin' };
+      }
+
+      // never allow deleting superuser
+      const admin = await getAdminById(id);
+      if (!admin || admin.role === 'superuser') {
+        return { status: false, message: 'Cannot delete superuser' };
+      }
+
+      await db.get()
+        .collection(collection.ADMIN_COLLECTION)
+        .deleteOne({ _id: new ObjectId(id) });
+
+      return { status: true };
+    } catch (err) {
+      logger.error('deleteAdmin Error:', err.message);
+      return { status: false, message: err.message };
     }
+  };
 
-    await db.get()
-      .collection(collection.ADMIN_COLLECTION)
-      .deleteOne({ _id: new ObjectId(id) });
+  // ─────────────────────────────────────────────
+  // UPDATE ADMIN PASSWORD
+  // ─────────────────────────────────────────────
+  const updateAdminPassword = async (adminId, currentPassword, newPassword) => {
+    try {
+      if (!ObjectId.isValid(adminId)) {
+        return { status: false, message: 'Invalid admin ID' };
+      }
 
-    return { status: true };
-  } catch (err) {
-    logger.error('deleteAdmin Error:', err.message);
-    return { status: false, message: err.message };
-  }
-};
+      const admin = await getAdminById(adminId, { includeSecrets: true });
+      if (!admin) {
+        return { status: false, message: 'Admin not found' };
+      }
 
-// ─────────────────────────────────────────────
-// UPDATE ADMIN PASSWORD
-// ─────────────────────────────────────────────
-const updateAdminPassword = async (adminId, currentPassword, newPassword) => {
-  try {
-    if (!ObjectId.isValid(adminId)) {
-      return { status: false, message: 'Invalid admin ID' };
+      const isMatch = await bcrypt.compare(currentPassword, admin.Password);
+      if (!isMatch) {
+        return { status: false, message: 'Current password is incorrect' };
+      }
+
+      if (!newPassword || newPassword.length < 8) {
+        return { status: false, message: 'New password must be at least 8 characters' };
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, SALT_ROUNDS);
+
+      await db.get()
+        .collection(collection.ADMIN_COLLECTION)
+        .updateOne(
+          { _id: new ObjectId(adminId) },
+          { $set: { Password: hashedPassword, updatedAt: new Date() } }
+        );
+
+      return { status: true, message: 'Password updated successfully' };
+    } catch (err) {
+      logger.error('updateAdminPassword Error:', err.message);
+      return { status: false, message: err.message };
     }
+  };
 
-    const admin = await getAdminById(adminId);
-    if (!admin) {
-      return { status: false, message: 'Admin not found' };
-    }
-
-    const isMatch = await bcrypt.compare(currentPassword, admin.Password);
-    if (!isMatch) {
-      return { status: false, message: 'Current password is incorrect' };
-    }
-
-    if (!newPassword || newPassword.length < 8) {
-      return { status: false, message: 'New password must be at least 8 characters' };
-    }
-
-    const hashedPassword = await bcrypt.hash(newPassword, SALT_ROUNDS);
-
-    await db.get()
-      .collection(collection.ADMIN_COLLECTION)
-      .updateOne(
-        { _id: new ObjectId(adminId) },
-        { $set: { Password: hashedPassword, updatedAt: new Date() } }
-      );
-
-    return { status: true, message: 'Password updated successfully' };
-  } catch (err) {
-    logger.error('updateAdminPassword Error:', err.message);
-    return { status: false, message: err.message };
-  }
-};
-
-module.exports = {
-  getAdminByEmail,
-  getAdminById,
-  verifyAdminPassword,
-  doSignupAdmin,
-  getAllAdmins,
-  deleteAdmin,
-  updateAdminPassword
-};
+  module.exports = {
+    sanitizeAdminForSession,
+    getAdminByEmail,
+    getAdminById,
+    verifyAdminPassword,
+    doSignupAdmin,
+    getAllAdmins,
+    deleteAdmin,
+    updateAdminPassword
+  };

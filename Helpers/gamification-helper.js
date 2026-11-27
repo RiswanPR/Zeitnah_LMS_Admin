@@ -46,6 +46,18 @@ function ensureGamification(user) {
   return user.gamification;
 }
 
+const isUnsupportedTransactionError = (err) => {
+  if (!err) return false;
+  if (err.code === 20 || err.codeName === 'IllegalOperation') return true;
+  const msg = String(err.message || '');
+  return /Transaction numbers are only allowed on a replica set member or mongos|replica set|transactions are not supported/i.test(msg);
+};
+
+const unwrapFindOneAndUpdateDoc = (res) => {
+  if (!res) return null;
+  return Object.prototype.hasOwnProperty.call(res, 'value') ? res.value : res;
+};
+
 /**
  * Record a Point Transaction in the Ledger and atomically update student balance
  */
@@ -69,8 +81,9 @@ async function recordPointTransaction({
     throw new Error('Valid student identifier is required');
   }
 
-  const pointValue = Math.round(Number(points));
-  if (!Number.isInteger(pointValue) || pointValue <= 0) {
+  const rawPoints = Number(points);
+  const pointValue = Math.round(rawPoints);
+  if (!Number.isFinite(rawPoints) || rawPoints <= 0 || !Number.isInteger(pointValue) || pointValue <= 0) {
     throw new Error('Points must be a positive whole integer');
   }
 
@@ -83,149 +96,269 @@ async function recordPointTransaction({
     throw new Error('A reason is required for every point modification');
   }
 
+  if (scope === 'course' && !courseId) {
+    throw new Error('Course identifier is required for course-scoped transactions');
+  }
+
   const sId = new ObjectId(studentId);
   const database = db.get();
   const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
   const ledgerCol = database.collection(collection.POINT_TRANSACTIONS_COLLECTION);
+  const normalizedTxKey = transactionKey ? String(transactionKey) : null;
+  const normalizedCourseId = scope === 'course' && courseId ? String(courseId) : null;
 
-  // Idempotency check: if transactionKey exists, return previous transaction
-  if (transactionKey) {
-    const existing = await ledgerCol.findOne({ transactionKey: String(transactionKey) });
-    if (existing) {
-      logger.info(`[Gamification] Duplicate transaction prevented by key: ${transactionKey}`);
-      return {
-        success: true,
-        transaction: existing,
-        duplicate: true,
-        message: 'Transaction already processed',
-      };
+  // Execute atomic student balance update + ledger insertion (using session when provided)
+  const executeMutation = async (session = null) => {
+    const sessionOpt = session ? { session } : {};
+
+    if (normalizedTxKey) {
+      const existing = await ledgerCol.findOne({ transactionKey: normalizedTxKey }, sessionOpt);
+      if (existing) {
+        logger.info(`[Gamification] Duplicate transaction prevented by key: ${normalizedTxKey}`);
+        return {
+          success: true,
+          transaction: existing,
+          duplicate: true,
+          message: 'Transaction already processed',
+        };
+      }
     }
-  }
 
-  // Fetch current student
-  const student = await studentsCol.findOne({ _id: sId });
-  if (!student) {
-    throw new Error('Student not found');
-  }
-
-  ensureGamification(student);
-
-  // Course validation for course scope
-  let resolvedCourseName = courseName;
-  if (scope === 'course') {
-    if (!courseId) {
-      throw new Error('Course identifier is required for course-scoped transactions');
-    }
-    const enrolledCourse = (student.course || []).find(
-      (c) => String(c.courseId) === String(courseId)
+    const preStudent = await studentsCol.findOne(
+      { _id: sId },
+      { projection: { Name: 1, name: 1, username: 1, email: 1, Email: 1, course: 1, gamification: 1 }, ...sessionOpt }
     );
-    if (!enrolledCourse) {
-      throw new Error('Student is not enrolled in the specified course');
+    if (!preStudent) {
+      throw new Error('Student not found');
     }
-    if (!resolvedCourseName) {
-      resolvedCourseName = enrolledCourse.courseName || 'Course';
+
+    let resolvedCourseName = courseName || null;
+    if (scope === 'course') {
+      const enrolledCourse = (preStudent.course || []).find(
+        (c) => String(c.courseId) === normalizedCourseId
+      );
+      if (!enrolledCourse) {
+        throw new Error('Student is not enrolled in the specified course');
+      }
+      if (!resolvedCourseName) {
+        resolvedCourseName = enrolledCourse.courseName || 'Course';
+      }
     }
-  } else {
-    courseId = null;
-    resolvedCourseName = null;
-  }
 
-  const previousBalance = student.gamification.totalPoints || 0;
-  let newBalance = previousBalance;
+    const previousLevel = Number(preStudent.gamification?.level) || 1;
+    const txObjectId = new ObjectId();
+    const now = new Date();
+    const delta = direction === 'credit' ? pointValue : -pointValue;
 
-  if (direction === 'credit') {
-    newBalance = previousBalance + pointValue;
-  } else {
-    if (previousBalance < pointValue) {
+    const activityItem = {
+      type,
+      label: direction === 'credit' ? `+${pointValue} XP: ${cleanReason}` : `-${pointValue} XP: ${cleanReason}`,
+      points: delta,
+      metadata: {
+        scope,
+        courseId: normalizedCourseId,
+        courseName: resolvedCourseName,
+        actorName: String(actorName || 'Admin'),
+        transactionId: txObjectId.toString(),
+      },
+      createdAt: now,
+    };
+
+    const filter = { _id: sId };
+    if (scope === 'course') {
+      filter['course.courseId'] = normalizedCourseId;
+    }
+    if (direction === 'debit') {
+      filter['gamification.totalPoints'] = { $gte: pointValue };
+    }
+
+    const updateRes = await studentsCol.findOneAndUpdate(
+      filter,
+      {
+        $inc: { 'gamification.totalPoints': delta },
+        $push: {
+          'gamification.recentActivities': {
+            $each: [activityItem],
+            $position: 0,
+            $slice: 20,
+          },
+        },
+        $set: { updatedAt: now },
+      },
+      { returnDocument: 'after', ...sessionOpt }
+    );
+
+    const updatedStudent = unwrapFindOneAndUpdateDoc(updateRes);
+    if (!updatedStudent) {
+      const latest = await studentsCol.findOne({ _id: sId }, { projection: { 'gamification.totalPoints': 1, course: 1 }, ...sessionOpt });
+      if (!latest) {
+        throw new Error('Student not found');
+      }
+      if (scope === 'course' && !(latest.course || []).some((c) => String(c.courseId) === normalizedCourseId)) {
+        throw new Error('Student is not enrolled in the specified course');
+      }
+      const availableBalance = Number(latest.gamification?.totalPoints) || 0;
       throw new Error(
-        `Cannot deduct ${pointValue} XP: Student only has ${previousBalance} XP available.`
+        `Cannot deduct ${pointValue} XP: Student only has ${availableBalance} XP available.`
       );
     }
-    newBalance = previousBalance - pointValue;
+
+    const newBalance = Number(updatedStudent.gamification?.totalPoints) || 0;
+    const previousBalance = newBalance - delta;
+    const newLevel = calculateLevel(newBalance);
+    const newRank = calculateRank(newBalance);
+    const updatedStreak = calculateStreak(updatedStudent.gamification?.activityDates);
+
+    const rankUpdateFilter = session
+      ? { _id: sId }
+      : { _id: sId, 'gamification.totalPoints': newBalance };
+
+    await studentsCol.updateOne(
+      rankUpdateFilter,
+      {
+        $set: {
+          'gamification.level': newLevel,
+          'gamification.rank': newRank,
+          'gamification.streak': updatedStreak,
+        },
+      },
+      sessionOpt
+    );
+
+    const transactionDoc = {
+      _id: txObjectId,
+      studentId: sId,
+      studentName: updatedStudent.Name || updatedStudent.name || preStudent.Name || preStudent.name || 'Student',
+      studentUsername: updatedStudent.username || preStudent.username || '',
+      studentEmail: updatedStudent.email || updatedStudent.Email || preStudent.email || preStudent.Email || '',
+      points: pointValue,
+      direction,
+      type,
+      scope,
+      courseId: normalizedCourseId,
+      courseName: resolvedCourseName,
+      reason: cleanReason,
+      source,
+      actorId: actorId && ObjectId.isValid(actorId) ? new ObjectId(actorId) : null,
+      actorRole: String(actorRole || 'admin').toLowerCase(),
+      actorName: String(actorName || 'Admin'),
+      previousBalance,
+      newBalance,
+      status: 'completed',
+      transactionKey: normalizedTxKey,
+      metadata: metadata || {},
+      createdAt: now,
+    };
+
+    try {
+      await ledgerCol.insertOne(transactionDoc, sessionOpt);
+    } catch (insertErr) {
+      if (!session) {
+        // Standalone fallback compensating rollback so balance & ledger remain consistent
+        try {
+          const rollbackRes = await studentsCol.findOneAndUpdate(
+            { _id: sId },
+            {
+              $inc: { 'gamification.totalPoints': -delta },
+              $pull: { 'gamification.recentActivities': { 'metadata.transactionId': txObjectId.toString() } },
+              $set: { updatedAt: new Date() },
+            },
+            { returnDocument: 'after' }
+          );
+          const rolledDoc = unwrapFindOneAndUpdateDoc(rollbackRes);
+          if (rolledDoc) {
+            const revertedBalance = Number(rolledDoc.gamification?.totalPoints) || 0;
+            await studentsCol.updateOne(
+              { _id: sId, 'gamification.totalPoints': revertedBalance },
+              {
+                $set: {
+                  'gamification.level': calculateLevel(revertedBalance),
+                  'gamification.rank': calculateRank(revertedBalance),
+                },
+              }
+            );
+          }
+        } catch (rollbackErr) {
+          logger.error('[Gamification] Compensating rollback failed:', rollbackErr.message);
+        }
+      }
+
+      if (insertErr && insertErr.code === 11000 && normalizedTxKey) {
+        const existing = await ledgerCol.findOne({ transactionKey: normalizedTxKey }, sessionOpt);
+        if (existing) {
+          return {
+            success: true,
+            transaction: existing,
+            duplicate: true,
+            message: 'Transaction already processed',
+          };
+        }
+      }
+      throw insertErr;
+    }
+
+    return {
+      success: true,
+      duplicate: false,
+      transaction: transactionDoc,
+      previousBalance,
+      newBalance,
+      levelUp: newLevel > previousLevel,
+      previousLevel,
+      newLevel,
+      rank: newRank,
+      studentDisplayName: transactionDoc.studentName,
+    };
+  };
+
+  let outcome = null;
+  const client = typeof db.getClient === 'function' ? db.getClient() : null;
+
+  if (client && typeof client.startSession === 'function') {
+    const session = client.startSession();
+    try {
+      await session.withTransaction(async () => {
+        outcome = await executeMutation(session);
+      });
+    } catch (txErr) {
+      if (isUnsupportedTransactionError(txErr)) {
+        logger.warn('[Gamification] MongoDB transactions unsupported on current topology; using atomic conditional fallback.');
+        outcome = await executeMutation(null);
+      } else {
+        throw txErr;
+      }
+    } finally {
+      await session.endSession();
+    }
+  } else {
+    outcome = await executeMutation(null);
   }
 
-  const previousLevel = student.gamification.level || 1;
-  const newLevel = calculateLevel(newBalance);
-  const newRank = calculateRank(newBalance);
+  if (outcome.duplicate) {
+    return outcome;
+  }
 
-  // Create point transaction document
-  const transactionDoc = {
-    studentId: sId,
-    studentName: student.Name || student.name || 'Student',
-    studentUsername: student.username || '',
-    studentEmail: student.email || student.Email || '',
-    points: pointValue,
-    direction,
-    type,
-    scope,
-    courseId: courseId ? String(courseId) : null,
-    courseName: resolvedCourseName,
-    reason: cleanReason,
-    source,
-    actorId: actorId && ObjectId.isValid(actorId) ? new ObjectId(actorId) : null,
-    actorRole: String(actorRole || 'admin').toLowerCase(),
-    actorName: String(actorName || 'Admin'),
-    previousBalance,
-    newBalance,
-    status: 'completed',
-    transactionKey: transactionKey ? String(transactionKey) : null,
-    metadata: metadata || {},
-    createdAt: new Date(),
-  };
+  const { transaction: transactionDoc, previousBalance, newBalance, levelUp, previousLevel, newLevel, rank, studentDisplayName } = outcome;
 
-  const insertResult = await ledgerCol.insertOne(transactionDoc);
-  transactionDoc._id = insertResult.insertedId;
-
-  // Build activity record for student's recentActivities
-  const activityItem = {
-    type,
-    label: direction === 'credit' ? `+${pointValue} XP: ${cleanReason}` : `-${pointValue} XP: ${cleanReason}`,
-    points: direction === 'credit' ? pointValue : -pointValue,
-    metadata: {
-      scope,
-      courseId: courseId ? String(courseId) : null,
-      courseName: resolvedCourseName,
-      actorName: transactionDoc.actorName,
-      transactionId: insertResult.insertedId.toString(),
-    },
-    createdAt: new Date(),
-  };
-
-  const updatedRecent = [activityItem, ...(student.gamification.recentActivities || [])].slice(0, 20);
-
-  // Update student gamification document
-  await studentsCol.updateOne(
-    { _id: sId },
-    {
-      $set: {
-        'gamification.totalPoints': newBalance,
-        'gamification.level': newLevel,
-        'gamification.rank': newRank,
-        'gamification.recentActivities': updatedRecent,
-        updatedAt: new Date(),
-      },
-    }
-  );
-
-  // Audit log entry
+  // Audit log entry (best-effort outside transaction so audit flakiness doesn't abort XP ledger)
   try {
     await auditHelper.logAction({
       action: direction === 'credit' ? 'AWARD_POINTS' : 'DEDUCT_POINTS',
       entityType: 'gamification_points',
       entityId: String(sId),
-      entityName: student.Name || student.name || 'Student',
+      entityName: studentDisplayName,
       status: 'success',
       message: `${direction === 'credit' ? 'Awarded' : 'Deducted'} ${pointValue} XP for student (${previousBalance} -> ${newBalance} XP). Reason: ${cleanReason}`,
       metadata: {
-        transactionId: String(insertResult.insertedId),
+        transactionId: String(transactionDoc._id),
         points: pointValue,
         direction,
         scope,
-        courseId,
-        courseName: resolvedCourseName,
+        courseId: normalizedCourseId,
+        courseName: transactionDoc.courseName,
         previousBalance,
         newBalance,
-        levelUp: newLevel > previousLevel,
+        levelUp,
       },
     });
   } catch (auditErr) {
@@ -237,10 +370,10 @@ async function recordPointTransaction({
     transaction: transactionDoc,
     previousBalance,
     newBalance,
-    levelUp: newLevel > previousLevel,
+    levelUp,
     previousLevel,
     newLevel,
-    rank: newRank,
+    rank,
   };
 }
 

@@ -42,6 +42,7 @@ const ROLE_CAPABILITIES = {
   admin: [
     'manage_network',
     'manage_account_status',
+    'manage_usernames',
     'manage_verification',
     'manage_businesses',
     'review_businesses',
@@ -150,6 +151,7 @@ const getAdminCapabilities = (admin) => {
 };
 
 const requireCapability = (capability) => {
+  const required = Array.isArray(capability) ? capability : [capability];
   return (req, res, next) => {
     const admin = req.session?.admin;
     if (!admin) {
@@ -159,12 +161,12 @@ const requireCapability = (capability) => {
       return res.redirect('/login');
     }
 
-    if (!hasCapability(admin, capability)) {
+    if (!required.some((cap) => hasCapability(admin, cap))) {
       if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
         return res.status(403).json({ success: false, message: 'Permission denied: Insufficient privileges.' });
       }
       return res.status(403).render('error', { 
-        message: `Access Denied: You do not have permission to perform this action (${capability}).` 
+        message: `Access Denied: You do not have permission to perform this action (${required.join(' or ')}).` 
       });
     }
 

@@ -3,72 +3,50 @@ const collection = require('../config/collections');
 const { ObjectId } = require('mongodb');
 const auditHelper = require('./audit-helper');
 const logger = require('./logger');
+const sanitizeHtmlLibrary = require('sanitize-html');
 
 // ─────────────────────────────────────────────────────────
-// SERVER-SIDE HTML SANITIZER (XSS PROTECTION)
+// SERVER-SIDE HTML SANITIZER (PARSER-BASED XSS PROTECTION)
 // ─────────────────────────────────────────────────────────
 
-const ALLOWED_TAGS = new Set([
+const ALLOWED_TAGS = [
   'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'strike',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'ul', 'ol', 'li', 'blockquote', 'code', 'pre',
   'span', 'div', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a'
-]);
+];
 
 const sanitizeHtml = (html) => {
   if (typeof html !== 'string') return '';
 
-  // 1. Strip dangerous tags with their entire contents
-  let sanitized = html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-    .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, '')
-    .replace(/<math\b[^<]*(?:(?!<\/math>)<[^<]*)*<\/math>/gi, '')
-    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
-    .replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '')
-    .replace(/<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi, '')
-    .replace(/<!--[\s\S]*?-->/g, '');
-
-  // 2. Tokenize and filter all HTML tags (handling slash delimiters and whitespace variations)
-  sanitized = sanitized.replace(/<(\/?)([a-zA-Z0-9_-]+)([\s\S]*?)>/g, (match, isClosing, rawTagName, attrs) => {
-    const tag = rawTagName.toLowerCase();
-    if (!ALLOWED_TAGS.has(tag)) {
-      return '';
-    }
-
-    if (isClosing) {
-      return `</${tag}>`;
-    }
-
-    // For <a> tags, strictly sanitize href and strip all other attributes
-    if (tag === 'a') {
-      const hrefMatch = attrs.match(/href\s*=\s*(?:(["'`])([\s\S]*?)\1|([^\s>]+))/i);
-      let href = '#';
-      const rawHref = hrefMatch ? (hrefMatch[2] || hrefMatch[3] || '').trim() : '';
-
-      // Decode entities to detect obfuscated protocols like jav&#x09;ascript: or &NewLine;
-      const decodedHref = rawHref
-        .replace(/&[a-z0-9]+;/gi, '')
-        .replace(/&#(\d+);?/g, (_, n) => String.fromCharCode(n))
-        .replace(/&#x([0-9a-f]+);?/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
-        .replace(/[\u0000-\u001f\s]/g, '');
-
-      if (/^(https?:\/\/|\/|mailto:)/i.test(decodedHref) && !/^(javascript|vbscript|data):/i.test(decodedHref)) {
-        href = rawHref.replace(/[<>"'`]/g, '');
-      }
-      return `<a href="${href}" target="_blank" rel="noopener noreferrer">`;
-    }
-
-    // For void tags
-    if (tag === 'br' || tag === 'hr') {
-      return `<${tag}>`;
-    }
-
-    // For all other allowed tags, strip ALL attributes (eliminates any inline event handlers or styles)
-    return `<${tag}>`;
-  });
-
-  return sanitized.trim();
+        return sanitizeHtmlLibrary(html, {
+          allowedTags: ALLOWED_TAGS,
+          allowedAttributes: {
+            a: ['href', 'target', 'rel']
+          },
+          allowedSchemes: ['http', 'https', 'mailto'],
+          allowedSchemesByTag: {
+            a: ['http', 'https', 'mailto']
+          },
+          allowProtocolRelative: false,
+          nonTextTags: ['script', 'style', 'textarea', 'option', 'noscript', 'svg', 'math', 'iframe', 'object', 'embed'],
+          disallowedTagsMode: 'discard',
+          transformTags: {
+            a: (tagName, attribs) => {
+              const href = typeof attribs.href === 'string' && attribs.href.trim()
+                ? attribs.href.trim()
+                : '#';
+              return {
+                tagName: 'a',
+                attribs: {
+                  href,
+                  target: '_blank',
+                  rel: 'noopener noreferrer'
+                }
+              };
+            }
+          }
+}).trim();
 };
 
 const escapeRegex = (str) => String(str).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

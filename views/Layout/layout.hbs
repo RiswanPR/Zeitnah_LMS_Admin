@@ -6,8 +6,95 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Zeitnah Academy Admin Dashboard">
   <meta name="theme-color" content="#0b1220" id="themeMeta">
+  <meta name="csrf-token" content="{{csrfToken}}">
 
   <title>Zeitnah Academy</title>
+
+  <script>
+    (function () {
+      function getCsrfToken() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? (meta.getAttribute('content') || '') : '';
+      }
+      window.getCsrfToken = getCsrfToken;
+
+      function isSameOriginUrl(url) {
+        if (!url) return true;
+        try {
+          var parsed = new URL(String(url), window.location.href);
+          return parsed.origin === window.location.origin;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      if (typeof window.fetch === 'function') {
+        var originalFetch = window.fetch;
+        window.fetch = function (input, init) {
+          var opts = init ? Object.assign({}, init) : {};
+          var method = String(opts.method || (input && typeof input === 'object' && input.method) || 'GET').toUpperCase();
+          var targetUrl = typeof input === 'string' ? input : (input && input.url) || '';
+          if (['POST', 'PUT', 'PATCH', 'DELETE'].indexOf(method) !== -1 && isSameOriginUrl(targetUrl)) {
+            var token = getCsrfToken();
+            if (token) {
+              var headers = new Headers(opts.headers || (input && typeof input === 'object' && input.headers) || {});
+              if (!headers.has('X-CSRF-Token') && !headers.has('csrf-token')) {
+                headers.set('X-CSRF-Token', token);
+              }
+              opts.headers = headers;
+            }
+          }
+          return originalFetch.call(this, input, opts);
+        };
+      }
+
+      if (typeof XMLHttpRequest !== 'undefined') {
+        var origOpen = XMLHttpRequest.prototype.open;
+        var origSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function (method, url) {
+          this.__csrfMethod = String(method || 'GET').toUpperCase();
+          this.__csrfUrl = url;
+          return origOpen.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function () {
+          if (['POST', 'PUT', 'PATCH', 'DELETE'].indexOf(this.__csrfMethod) !== -1 && isSameOriginUrl(this.__csrfUrl)) {
+            var token = getCsrfToken();
+            if (token) {
+              try {
+                this.setRequestHeader('X-CSRF-Token', token);
+              } catch (e) {}
+            }
+          }
+          return origSend.apply(this, arguments);
+        };
+      }
+
+      function attachFormCsrf(form) {
+        if (!form || !form.tagName || form.tagName.toUpperCase() !== 'FORM') return;
+        var method = String(form.getAttribute('method') || form.method || 'GET').toUpperCase();
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].indexOf(method) === -1) return;
+        var token = getCsrfToken();
+        if (!token) return;
+        var existing = form.querySelector('input[name="_csrf"]');
+        if (existing) {
+          if (!existing.value) existing.value = token;
+        } else {
+          var hidden = document.createElement('input');
+          hidden.type = 'hidden';
+          hidden.name = '_csrf';
+          hidden.value = token;
+          form.appendChild(hidden);
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('form').forEach(attachFormCsrf);
+      });
+      document.addEventListener('submit', function (e) {
+        attachFormCsrf(e.target);
+      }, true);
+    })();
+  </script>
 
   <link class="brand-favicon" rel="icon" type="image/png" href="/img/favicon.png">
   <link rel="shortcut icon" href="/favicon.ico">
@@ -23,8 +110,7 @@
   <link rel="stylesheet" href="/stylesheets/css/bootstrap.min.css">
 
   <!-- Icons -->
-  <link rel="stylesheet"
-    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <!-- Admin Cards, Tables & View Toggle Design System -->
   <link rel="stylesheet" href="/stylesheets/admin-cards-tables.css">
@@ -154,19 +240,24 @@
       width: 7px;
       height: 7px;
     }
+
     ::-webkit-scrollbar-track {
       background: transparent;
     }
+
     ::-webkit-scrollbar-thumb {
       background: rgba(15, 23, 42, 0.16);
       border-radius: 10px;
     }
+
     ::-webkit-scrollbar-thumb:hover {
       background: rgba(15, 23, 42, 0.28);
     }
+
     html[data-theme="dark"] ::-webkit-scrollbar-thumb {
       background: rgba(255, 255, 255, 0.16);
     }
+
     html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
       background: rgba(255, 255, 255, 0.28);
     }
@@ -179,7 +270,7 @@
       margin: 0;
       padding: 0;
       font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: 
+      background:
         radial-gradient(ellipse 85% 55% at 50% -18%, rgba(16, 185, 129, 0.12), transparent 75%),
         radial-gradient(ellipse 60% 45% at 100% 0%, rgba(59, 130, 246, 0.06), transparent 60%),
         radial-gradient(ellipse 60% 45% at 0% 100%, rgba(16, 185, 129, 0.05), transparent 60%),
@@ -195,7 +286,7 @@
     }
 
     html[data-theme="dark"] body {
-      background: 
+      background:
         radial-gradient(ellipse 85% 55% at 50% -18%, rgba(52, 211, 153, 0.08), transparent 75%),
         radial-gradient(ellipse 60% 45% at 100% 0%, rgba(99, 102, 241, 0.06), transparent 60%),
         radial-gradient(ellipse 60% 45% at 0% 100%, rgba(16, 185, 129, 0.04), transparent 60%),
@@ -451,15 +542,18 @@
       display: inline-block;
       line-height: 1;
     }
+
     .btn-close:hover {
       opacity: 1;
       transform: scale(1.08);
     }
+
     .btn-close:focus {
       outline: 0;
       box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
       opacity: 1;
     }
+
     .btn-close-white,
     html[data-theme="dark"] .btn-close {
       filter: invert(1) grayscale(100%) brightness(200%);
@@ -598,6 +692,7 @@
         opacity: 0;
         transform: translateY(6px);
       }
+
       to {
         opacity: 1;
         transform: translateY(0);
@@ -612,28 +707,82 @@
       border-radius: 8px;
       display: inline-block;
     }
+
     @keyframes skeletonShimmer {
-      0% { background-position: 100% 50%; }
-      100% { background-position: 0 50%; }
+      0% {
+        background-position: 100% 50%;
+      }
+
+      100% {
+        background-position: 0 50%;
+      }
     }
-    .skeleton-text { height: 14px; margin-bottom: 8px; width: 100%; }
-    .skeleton-title { height: 24px; margin-bottom: 12px; width: 60%; }
-    .skeleton-card { height: 110px; border-radius: 18px; margin-bottom: 16px; }
-    .skeleton-chart { height: 300px; border-radius: 18px; margin-bottom: 16px; }
-    .skeleton-avatar { width: 44px; height: 44px; border-radius: 50%; }
+
+    .skeleton-text {
+      height: 14px;
+      margin-bottom: 8px;
+      width: 100%;
+    }
+
+    .skeleton-title {
+      height: 24px;
+      margin-bottom: 12px;
+      width: 60%;
+    }
+
+    .skeleton-card {
+      height: 110px;
+      border-radius: 18px;
+      margin-bottom: 16px;
+    }
+
+    .skeleton-chart {
+      height: 300px;
+      border-radius: 18px;
+      margin-bottom: 16px;
+    }
+
+    .skeleton-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+    }
 
     /* Micro-animations */
     @keyframes pulseGlow {
-      0%, 100% { box-shadow: 0 0 15px rgba(159, 213, 178, 0.2); }
-      50% { box-shadow: 0 0 30px rgba(159, 213, 178, 0.45); }
+
+      0%,
+      100% {
+        box-shadow: 0 0 15px rgba(159, 213, 178, 0.2);
+      }
+
+      50% {
+        box-shadow: 0 0 30px rgba(159, 213, 178, 0.45);
+      }
     }
+
     @keyframes floatSlow {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-4px); }
+
+      0%,
+      100% {
+        transform: translateY(0);
+      }
+
+      50% {
+        transform: translateY(-4px);
+      }
     }
+
     @keyframes subtlePulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.02); }
+
+      0%,
+      100% {
+        transform: scale(1);
+      }
+
+      50% {
+        transform: scale(1.02);
+      }
     }
 
     /* Global Command Palette */
@@ -650,10 +799,17 @@
       padding-top: 10vh;
       animation: cmdFadeIn .2s ease-out;
     }
+
     @keyframes cmdFadeIn {
-      from { opacity: 0; }
-      to { opacity: 1; }
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
     }
+
     .cmd-modal {
       width: 90%;
       max-width: 620px;
@@ -667,10 +823,19 @@
       flex-direction: column;
       max-height: 75vh;
     }
+
     @keyframes cmdSlideDown {
-      from { transform: translateY(-20px) scale(0.97); opacity: 0; }
-      to { transform: translateY(0) scale(1); opacity: 1; }
+      from {
+        transform: translateY(-20px) scale(0.97);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+      }
     }
+
     .cmd-header {
       display: flex;
       align-items: center;
@@ -679,10 +844,12 @@
       gap: 12px;
       background: var(--surface-2);
     }
+
     .cmd-search-icon {
       color: var(--brand);
       font-size: 18px;
     }
+
     .cmd-input {
       flex: 1;
       border: none;
@@ -693,10 +860,12 @@
       outline: none;
       font-family: inherit;
     }
+
     .cmd-input::placeholder {
       color: var(--muted);
       opacity: 0.8;
     }
+
     .cmd-badge {
       font-size: 11px;
       font-weight: 700;
@@ -707,11 +876,13 @@
       border: 1px solid var(--border);
       letter-spacing: 0.5px;
     }
+
     .cmd-body {
       padding: 12px;
       overflow-y: auto;
       max-height: 420px;
     }
+
     .cmd-group-title {
       font-size: 11px;
       font-weight: 700;
@@ -720,6 +891,7 @@
       letter-spacing: 1px;
       padding: 8px 12px 4px;
     }
+
     .cmd-item {
       display: flex;
       align-items: center;
@@ -733,11 +905,14 @@
       font-size: 14px;
       font-weight: 500;
     }
-    .cmd-item:hover, .cmd-item.selected {
+
+    .cmd-item:hover,
+    .cmd-item.selected {
       background: var(--surface-2);
       color: var(--brand);
       transform: translateX(4px);
     }
+
     .cmd-item-icon {
       width: 32px;
       height: 32px;
@@ -751,18 +926,21 @@
       flex-shrink: 0;
       border: 1px solid var(--border);
     }
+
     .cmd-item-content {
       flex: 1;
       display: flex;
       flex-direction: column;
       overflow: hidden;
     }
+
     .cmd-item-title {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       font-weight: 600;
     }
+
     .cmd-item-sub {
       font-size: 12px;
       color: var(--muted);
@@ -770,6 +948,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+
     .cmd-item-badge {
       font-size: 11px;
       padding: 2px 8px;
@@ -779,12 +958,14 @@
       border: 1px solid var(--border);
       flex-shrink: 0;
     }
+
     .cmd-empty {
       padding: 32px 16px;
       text-align: center;
       color: var(--muted);
       font-size: 14px;
     }
+
     .cmd-footer {
       display: flex;
       align-items: center;
@@ -795,6 +976,7 @@
       font-size: 12px;
       color: var(--muted);
     }
+
     .cmd-footer kbd {
       background: var(--card);
       border: 1px solid var(--border);
@@ -818,7 +1000,7 @@
       });
     })();
 
-    function toggleTheme(){
+    function toggleTheme() {
       const current = document.documentElement.getAttribute("data-theme");
       const next = current === "dark" ? "light" : "dark";
 
@@ -829,7 +1011,7 @@
         next === "dark" ? "#0b1220" : "#f6f8fb";
 
       const switcher = document.getElementById("themeSwitch");
-      if(switcher) switcher.checked = next === "light";
+      if (switcher) switcher.checked = next === "light";
     }
   </script>
 </head>
@@ -837,11 +1019,11 @@
 <body>
 
   {{#if admins}}
-    {{>Admin-Header}}
+  {{>Admin-Header}}
   {{/if}}
 
   {{#if teacherPanel}}
-    {{>Teacher-Header}}
+  {{>Teacher-Header}}
   {{/if}}
 
   <main class="page-fade">
@@ -853,7 +1035,8 @@
     <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Command Palette">
       <div class="cmd-header">
         <i class="fa-solid fa-magnifying-glass cmd-search-icon"></i>
-        <input type="text" id="cmdPaletteInput" class="cmd-input" placeholder="Type to search pages, actions, students, courses..." autocomplete="off">
+        <input type="text" id="cmdPaletteInput" class="cmd-input"
+          placeholder="Type to search pages, actions, students, courses..." autocomplete="off">
         <span class="cmd-badge">ESC</span>
       </div>
       <div class="cmd-body" id="cmdPaletteBody">
@@ -998,17 +1181,34 @@
         { title: 'Community Reports', sub: 'Triage user reports & safety', url: '/admin/community/reports', icon: 'fa-solid fa-flag', group: 'Community', badge: 'Page' },
         { title: 'Community Global Search', sub: 'Search posts, comments, stories, reports & users', url: '/admin/community/search', icon: 'fa-solid fa-magnifying-glass', group: 'Community', badge: 'Search' },
         { title: 'Settings', sub: 'Platform & admin preferences', url: '/settings', icon: 'fa-solid fa-gear', group: 'Navigation', badge: 'Page' },
-        { title: 'Audit Logs', sub: 'System security & action logs', url: '/audit-logs', icon: 'fa-solid fa-clock-rotate-left', group: 'Navigation', badge: 'Page' }
+        { title: 'Audit Logs', sub: 'System security & action logs', url: '/admin/audit-logs', icon: 'fa-solid fa-clock-rotate-left', group: 'Navigation', badge: 'Page' }
       ];
 
       let selectedIndex = 0;
       let currentItems = [];
       let searchTimeout = null;
 
+      function sanitizeInternalUrl(url) {
+        if (typeof url !== 'string') return '#';
+        const trimmed = url.trim();
+        if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+          return trimmed;
+        }
+        return '#';
+      }
+
       function renderItems(items, query = '') {
         currentItems = items;
         if (items.length === 0) {
-          body.innerHTML = '<div class="cmd-empty"><i class="fa-regular fa-folder-open mb-2" style="font-size:24px;display:block;"></i>No matching actions or results found for "' + String(query).replace(/"/g, '&quot;') + '"</div>';
+          const emptyDiv = document.createElement('div');
+          emptyDiv.className = 'cmd-empty';
+          const emptyIcon = document.createElement('i');
+          emptyIcon.className = 'fa-regular fa-folder-open mb-2';
+          emptyIcon.style.fontSize = '24px';
+          emptyIcon.style.display = 'block';
+          emptyDiv.appendChild(emptyIcon);
+          emptyDiv.appendChild(document.createTextNode(`No matching actions or results found for "${String(query)}"`));
+          body.replaceChildren(emptyDiv);
           return;
         }
 
@@ -1019,46 +1219,78 @@
           groups[g].push({ ...item, originalIndex: index });
         });
 
-        let html = '';
+        const fragment = document.createDocumentFragment();
         let itemIndex = 0;
         for (const [groupName, groupItems] of Object.entries(groups)) {
-          html += '<div class="cmd-group-title">' + groupName + '</div>';
+          const groupTitleEl = document.createElement('div');
+          groupTitleEl.className = 'cmd-group-title';
+          groupTitleEl.textContent = groupName;
+          fragment.appendChild(groupTitleEl);
+
           groupItems.forEach(item => {
-            const isSel = itemIndex === selectedIndex;
-            html += `
-              <div class="cmd-item ${isSel ? 'selected' : ''}" data-index="${itemIndex}" data-url="${item.url}">
-                <div class="cmd-item-icon"><i class="${item.icon || 'fa-solid fa-arrow-right'}"></i></div>
-                <div class="cmd-item-content">
-                  <span class="cmd-item-title">${item.title}</span>
-                  ${item.sub ? `<span class="cmd-item-sub">${item.sub}</span>` : ''}
-                </div>
-                ${item.badge ? `<span class="cmd-item-badge">${item.badge}</span>` : ''}
-              </div>
-            `;
+            const currentIdx = itemIndex;
+            const isSel = currentIdx === selectedIndex;
+            const safeUrl = sanitizeInternalUrl(item.url);
+
+            const itemEl = document.createElement('div');
+            itemEl.className = `cmd-item ${isSel ? 'selected' : ''}`;
+            itemEl.setAttribute('data-index', String(currentIdx));
+            itemEl.setAttribute('data-url', safeUrl);
+
+            const iconWrap = document.createElement('div');
+            iconWrap.className = 'cmd-item-icon';
+            const iconEl = document.createElement('i');
+            const safeIconClass = typeof item.icon === 'string' && /^[a-zA-Z0-9\s_-]+$/.test(item.icon)
+              ? item.icon
+              : 'fa-solid fa-arrow-right';
+            iconEl.className = safeIconClass;
+            iconWrap.appendChild(iconEl);
+            itemEl.appendChild(iconWrap);
+
+            const contentEl = document.createElement('div');
+            contentEl.className = 'cmd-item-content';
+            const titleEl = document.createElement('span');
+            titleEl.className = 'cmd-item-title';
+            titleEl.textContent = item.title || '';
+            contentEl.appendChild(titleEl);
+
+            if (item.sub) {
+              const subEl = document.createElement('span');
+              subEl.className = 'cmd-item-sub';
+              subEl.textContent = item.sub;
+              contentEl.appendChild(subEl);
+            }
+            itemEl.appendChild(contentEl);
+
+            if (item.badge) {
+              const badgeEl = document.createElement('span');
+              badgeEl.className = 'cmd-item-badge';
+              badgeEl.textContent = item.badge;
+              itemEl.appendChild(badgeEl);
+            }
+
+            itemEl.addEventListener('click', () => {
+              const targetUrl = sanitizeInternalUrl(itemEl.getAttribute('data-url'));
+              if (targetUrl && targetUrl !== '#') window.location.href = targetUrl;
+            });
+            itemEl.addEventListener('mouseenter', () => {
+              body.querySelectorAll('.cmd-item').forEach(i => i.classList.remove('selected'));
+              itemEl.classList.add('selected');
+              selectedIndex = parseInt(itemEl.getAttribute('data-index') || '0', 10);
+            });
+
+            fragment.appendChild(itemEl);
             itemIndex++;
           });
         }
 
-        body.innerHTML = html;
+        body.replaceChildren(fragment);
 
         // Ensure selected item is visible
         const selEl = body.querySelector('.cmd-item.selected');
         if (selEl) {
           selEl.scrollIntoView({ block: 'nearest' });
         }
-
-        // Attach click handlers
-        body.querySelectorAll('.cmd-item').forEach(el => {
-          el.addEventListener('click', () => {
-            const url = el.getAttribute('data-url');
-            if (url) window.location.href = url;
-          });
-          el.addEventListener('mouseenter', () => {
-            body.querySelectorAll('.cmd-item').forEach(i => i.classList.remove('selected'));
-            el.classList.add('selected');
-            selectedIndex = parseInt(el.getAttribute('data-index') || '0', 10);
-          });
-        });
       }
 
       function openPalette() {
@@ -1108,8 +1340,8 @@
             e.preventDefault();
             const selEl = items[selectedIndex];
             if (selEl) {
-              const url = selEl.getAttribute('data-url');
-              if (url) window.location.href = url;
+              const url = sanitizeInternalUrl(selEl.getAttribute('data-url'));
+              if (url && url !== '#') window.location.href = url;
             }
           }
         }
@@ -1167,4 +1399,5 @@
   </script>
 
 </body>
+
 </html>

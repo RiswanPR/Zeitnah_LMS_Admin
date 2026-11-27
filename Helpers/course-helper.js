@@ -11,6 +11,12 @@ const {
     decorateExercise,
     decorateProfileImage
 } = require('./image-url-helper');
+const {
+    MAX_UNPAGINATED_LIMIT,
+    hasPaginationParams,
+    normalizePagination,
+    buildPaginationMeta,
+} = require('./pagination-helper');
 
 // Helper to delete all S3 & VdoCipher assets associated with a chapter recursively
 const deleteChapterFiles = async (chapter) => {
@@ -974,10 +980,10 @@ module.exports = {
             if (file) {
                 const ext = file.ext;
 
-                if (ext === 'pdf')                    newType = 'pdf';
+                if (ext === 'pdf') newType = 'pdf';
                 else if (ext === 'xls' || ext === 'xlsx') newType = 'excel';
-                else if (ext === 'dwg')               newType = 'autocad';
-                else if (ext === 'zip')               newType = 'zip';
+                else if (ext === 'dwg') newType = 'autocad';
+                else if (ext === 'zip') newType = 'zip';
 
                 // Delete old exercise file from Firebase
                 try {
@@ -1013,7 +1019,7 @@ module.exports = {
                         arrayFilters: [
                             {
                                 "chapter.uniqueCode":
-                                data.chapterId
+                                    data.chapterId
                             },
                             {
                                 "class._id":
@@ -1136,49 +1142,71 @@ module.exports = {
     // =================================
     // GET COURSE STUDENTS
     // =================================
-    getCourseStudents: (courseId) => {
-        return new Promise(async (resolve, reject) => {
-            try {
-                if (!ObjectId.isValid(courseId)) {
-                    return resolve({ students: [], courseName: '' });
-                }
+                getCourseStudents: async (courseId, options = {}) => {
+                    try {
+                        const opts = options && typeof options === 'object' ? options : {};
+                        const paginated = hasPaginationParams(opts);
 
-                // course details
-                const course = await db.get()
-                    .collection(collection.COURSE_COLLECTION)
-                    .findOne({
-                        _id: new ObjectId(courseId)
-                    });
+                        if (!ObjectId.isValid(courseId)) {
+                            return paginated
+                                ? { students: [], courseName: '', pagination: buildPaginationMeta(1, normalizePagination(opts).limit, 0) }
+                                : { students: [], courseName: '' };
+                        }
 
-                // students by courseId
-                const students = await db.get()
-                    .collection(collection.STUDENTS_COLLECTION)
-                    .find({
-                        "course.courseId": String(courseId)
-                    })
-                    .sort({
-                        createdAt: -1
-                    })
-                    .toArray();
+                        const query = { "course.courseId": String(courseId) };
+                        const projection = {
+                            Password: 0,
+                            password: 0,
+                            otp: 0,
+                            otpHash: 0,
+                            otpExpires: 0,
+                            tokens: 0,
+                            refreshToken: 0,
+                            accessToken: 0,
+                            passwordResetToken: 0,
+                            passwordResetExpires: 0
+                        };
 
-                await Promise.all(students.map(student => decorateProfileImage(student, 'image')));
+                        const coursesCol = db.get().collection(collection.COURSE_COLLECTION);
+                        const studentsCol = db.get().collection(collection.STUDENTS_COLLECTION);
 
-                resolve({
-                    students,
-                    courseName:
-                        course?.name || ''
-                });
+                        let course;
+                        let students;
+                        let pagination = null;
 
-            } catch (err) {
-                console.error(
-                    'getCourseStudents Error:',
-                    err.message
-                );
+                        if (paginated) {
+                            const { page, limit, skip } = normalizePagination(opts);
+                            const [courseDoc, docs, total] = await Promise.all([
+                                coursesCol.findOne({ _id: new ObjectId(courseId) }, { projection: { name: 1 } }),
+                                studentsCol.find(query, { projection }).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+                                studentsCol.countDocuments(query),
+                            ]);
+                            course = courseDoc;
+                            students = docs;
+                            pagination = buildPaginationMeta(page, limit, total);
+                        } else {
+                            const [courseDoc, docs] = await Promise.all([
+                                coursesCol.findOne({ _id: new ObjectId(courseId) }, { projection: { name: 1 } }),
+                                studentsCol.find(query, { projection }).sort({ createdAt: -1 }).limit(MAX_UNPAGINATED_LIMIT).toArray(),
+                            ]);
+                            course = courseDoc;
+                            students = docs;
+                        }
 
-                reject(err);
-            }
-        });
-    },
+        await Promise.all(students.map(student => decorateProfileImage(student, 'image')));
+
+        return paginated
+            ? { students, courseName: course?.name || '', pagination }
+            : { students, courseName: course?.name || '' };
+
+    } catch(err) {
+        console.error(
+            'getCourseStudents Error:',
+            err.message
+        );
+        throw err;
+    }
+},
     updateChaptersOrder: async (courseId, uniqueCodes) => {
         try {
             if (!ObjectId.isValid(courseId)) throw new Error('Invalid course ID');

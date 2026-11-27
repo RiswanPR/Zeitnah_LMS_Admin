@@ -59,6 +59,7 @@
     "node-cron": "^4.2.1",
     "nodemon": "^3.0.2",
     "razorpay": "^2.9.6",
+    "sanitize-html": "^2.17.5",
     "sharp": "^0.33.1",
     "sharp-multer": "^0.3.2",
     "twilio": "^5.13.1"

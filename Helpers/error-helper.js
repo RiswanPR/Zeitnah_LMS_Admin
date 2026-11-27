@@ -8,6 +8,7 @@ const collection = require('../config/collections');
 const { ObjectId } = require('mongodb');
 const crypto = require('crypto');
 const auditHelper = require('./audit-helper');
+const { escapeRegex } = require('./regex-helper');
 
 const SENSITIVE_KEY_REGEX = /(password|token|otp|secret|authorization|credential|cookie|session)/i;
 
@@ -134,7 +135,7 @@ const getErrorReports = async (filters = {}) => {
     const query = {};
 
     if (category !== 'all') {
-      query.category = { $regex: new RegExp(`^${category}$`, 'i') };
+      query.category = { $regex: new RegExp(`^${escapeRegex(category)}$`, 'i') };
     }
 
     if (status !== 'ALL') {

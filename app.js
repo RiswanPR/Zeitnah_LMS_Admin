@@ -12,13 +12,21 @@ var helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const compression = require('compression');
 
-var usersRouter = require('./routes/users');
+const adminAuthRouter = require('./routes/admin-auth');
+const adminStudentsRouter = require('./routes/admin-students');
+const adminTeachersRouter = require('./routes/admin-teachers');
+const adminGamificationRouter = require('./routes/admin-gamification');
+const adminPlatformRouter = require('./routes/admin-platform');
+const adminCurriculumRouter = require('./routes/admin-curriculum');
 var teacherRouter = require('./routes/teacher');
 var adminGovernanceRouter = require('./routes/admin-governance');
 var adminCommunityRouter = require('./routes/admin-community');
 var adminCatalogueRouter = require('./routes/admin-catalogue');
 var db = require('./config/connection');
 const errorHelper = require('./Helpers/error-helper');
+const { ensureCsrfToken, verifyCsrf } = require('./middleware/csrf');
+const { revalidateAdminSessionIfPresent } = require('./middleware/auth');
+const { injectAdminLocals } = require('./middleware/admin-locals');
 
 // CRON
 const cron = require('node-cron');
@@ -107,16 +115,16 @@ app.set('trust proxy', 'loopback');
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
-      defaultSrc:  ["'self'"],
-      scriptSrc:   ["'self'", "'unsafe-inline'", 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'code.jquery.com'],
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'code.jquery.com'],
       scriptSrcAttr: ["'unsafe-inline'"],
-      styleSrc:    ["'self'", "'unsafe-inline'", 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com'],
-      fontSrc:     ["'self'", 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com'],
-      imgSrc:      ["'self'", 'data:', 'res.cloudinary.com', 'storage.googleapis.com', 'firebasestorage.googleapis.com', '*.amazonaws.com'],
-      frameSrc:    ["'self'", 'player.vdocipher.com'],
-      mediaSrc:    ["'self'", '*.amazonaws.com'],
-      connectSrc:  ["'self'"],
-      objectSrc:   ["'none'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com'],
+      fontSrc: ["'self'", 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com'],
+      imgSrc: ["'self'", 'data:', 'res.cloudinary.com', 'storage.googleapis.com', 'firebasestorage.googleapis.com', '*.amazonaws.com'],
+      frameSrc: ["'self'", 'player.vdocipher.com'],
+      mediaSrc: ["'self'", '*.amazonaws.com'],
+      connectSrc: ["'self'"],
+      objectSrc: ["'none'"],
       upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
     }
   },
@@ -143,10 +151,10 @@ const globalLimiter = rateLimit({
   skip: (req) => {
     // skip static asset requests
     return req.path.startsWith('/stylesheets') ||
-           req.path.startsWith('/javascripts') ||
-           req.path.startsWith('/images') ||
-           req.path.startsWith('/course-images') ||
-           req.path.startsWith('/student-images');
+      req.path.startsWith('/javascripts') ||
+      req.path.startsWith('/images') ||
+      req.path.startsWith('/course-images') ||
+      req.path.startsWith('/student-images');
   }
 });
 
@@ -218,7 +226,7 @@ app.engine(
         return isEnrolled ? 'selected' : '';
       },
 
-      resolveImage: function(imagePath, folderName) {
+      resolveImage: function (imagePath, folderName) {
         const placeholder = folderName && folderName.includes('teacher')
           ? '/img/placeholders/profile.svg'
           : '/img/placeholders/course-cover.svg';
@@ -321,19 +329,28 @@ app.engine(
         }
         return '';
       },
-      mathRound: function(val) {
+      mathRound: function (val) {
         return Math.round(Number(val) || 0);
       },
-      upper: function(str) {
+      upper: function (str) {
         return String(str || '').toUpperCase();
       },
-      lower: function(str) {
+      lower: function (str) {
         return String(str || '').toLowerCase();
       },
-      or: function(...args) {
+      or: function (...args) {
         return args.slice(0, -1).some(Boolean);
       },
-      hasAdminCapability: function(cap, options) {
+      and: function (...args) {
+        return args.slice(0, -1).every(Boolean);
+      },
+      not: function (value) {
+        return !value;
+      },
+      encodeURIComponent: function (value) {
+        return encodeURIComponent(String(value ?? ''));
+      },
+      hasAdminCapability: function (cap, options) {
         const capabilities = this.adminCapabilities || [];
         const isSuperuser = this.isSuperuser;
         if (isSuperuser || capabilities.includes(cap) || capabilities.includes('manage_all')) {
@@ -341,12 +358,12 @@ app.engine(
         }
         return options && options.inverse ? options.inverse(this) : false;
       },
-      ternary: function(cond, a, b) {
+      ternary: function (cond, a, b) {
         return cond ? a : b;
       },
-      statusBadgeClass: function(status) {
+      statusBadgeClass: function (status) {
         const s = String(status || '').toUpperCase();
-        switch(s) {
+        switch (s) {
           case 'ACTIVE':
           case 'PUBLISHED':
           case 'APPROVED':
@@ -388,11 +405,11 @@ app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
 app.use(cookieParser());
 
-// NoSQL Injection Protection: sanitise keys starting with $ recursively
+// NoSQL Injection Protection: sanitise keys starting with $ or containing . recursively
 const mongoSanitize = (obj) => {
   if (obj && typeof obj === 'object') {
-    for (const key in obj) {
-      if (key.startsWith('$')) {
+    for (const key of Object.keys(obj)) {
+      if (key.startsWith('$') || key.includes('.')) {
         delete obj[key];
       } else if (typeof obj[key] === 'object') {
         mongoSanitize(obj[key]);
@@ -409,22 +426,24 @@ app.use((req, res, next) => {
 });
 
 
-// Reject cross-origin browser mutations. This protects existing forms and
-// fetch calls with origin/referer validation while allowing authorized AJAX/API mutations.
+// Reject cross-origin browser mutations. Fails closed on 'null' origins and
+// missing Origin/Referer in production (no Accept: application/json bypass).
 app.use((req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     return next();
   }
 
   const source = req.get('origin') || req.get('referer');
-  const isAjaxOrJson = req.xhr || 
-                       req.get('x-requested-with') === 'XMLHttpRequest' ||
-                       req.is('json') || 
-                       req.get('accept')?.indexOf('json') > -1;
 
-  // In production, block browser mutations if origin/referer is missing or 'null' unless verified same-site AJAX
-  if (!source || source === 'null') {
-    if (process.env.NODE_ENV === 'production' && !isAjaxOrJson) {
+  if (source === 'null') {
+    return res.status(403).json({
+      success: false,
+      message: 'Cross-origin request rejected: Null origin is not allowed.'
+    });
+  }
+
+  if (!source) {
+    if (process.env.NODE_ENV === 'production') {
       return res.status(403).json({
         success: false,
         message: 'Cross-origin request rejected: Missing request origin.'
@@ -436,7 +455,7 @@ app.use((req, res, next) => {
   try {
     const sourceUrl = new URL(source);
     const expectedHost = req.get('x-forwarded-host') || req.get('host');
-    
+
     if (sourceUrl.host !== expectedHost) {
       if (sourceUrl.hostname !== expectedHost?.split(':')[0]) {
         return res.status(403).json({
@@ -484,10 +503,9 @@ app.use(
 const isProduction = process.env.NODE_ENV === 'production';
 const MongoStore = require('connect-mongo').default;
 
-const NINETY_DAYS_SECONDS = 90 * 24 * 60 * 60; // 90 days in seconds (7,776,000s)
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000; // 90 days in ms (7,776,000,000ms)
+const TWENTY_FOUR_HOURS_SECONDS = 24 * 60 * 60; // 24 hours in seconds
 
-const sessionTtlSeconds = Number(process.env.SESSION_TTL_SECONDS) || NINETY_DAYS_SECONDS;
+const sessionTtlSeconds = Number(process.env.SESSION_TTL_SECONDS) || TWENTY_FOUR_HOURS_SECONDS;
 const sessionMaxAgeMs = Number(process.env.SESSION_MAX_AGE_MS) || (sessionTtlSeconds * 1000);
 
 const sessionStore = MongoStore.create({
@@ -508,13 +526,57 @@ app.use(
     saveUninitialized: false,
     store: sessionStore,
     cookie: {
-      maxAge:   sessionMaxAgeMs,       // 90 days
+      maxAge: sessionMaxAgeMs,       // 24 hours
       httpOnly: true,                  // JS cannot read this cookie (XSS protection)
-      secure:   isProduction,          // HTTPS-only in production
+      secure: isProduction,          // HTTPS-only in production
       sameSite: 'lax'                  // CSRF protection
     }
   })
 );
+
+app.use(ensureCsrfToken);
+
+const CSRF_EXEMPT_PATHS = new Set(['/login', '/login/verify-otp', '/login/resend-otp', '/teacher/login']);
+const MULTIPART_CSRF_ROUTES = [
+  /^\/add-students\/?$/,
+  /^\/edit-student\/[^/]+\/?$/,
+  /^\/add-chapters\/?$/,
+  /^\/edit-chapter\/[^/]+\/[^/]+\/?$/,
+  /^\/edit-class\/[^/]+\/[^/]+\/?$/,
+  /^\/add-class\/?$/,
+  /^\/add-exercise\/?$/,
+  /^\/edit-exercise\/?$/,
+  /^\/add-courses\/?$/,
+  /^\/edit-course\/[^/]+\/?$/,
+  /^\/restore-backup\/?$/,
+  /^\/teachers\/add\/?$/,
+  /^\/teachers\/[^/]+\/edit\/?$/,
+  /^\/teachers\/edit\/[^/]+\/?$/,
+  /^\/cover-images\/?$/,
+  /^\/cover-images\/[^/]+\/edit\/?$/,
+  /^\/teacher\/chapters\/edit-class\/[^/]+\/[^/]+\/?$/,
+  /^\/teacher\/add-class\/?$/,
+  /^\/teacher\/courses\/[^/]+\/add-chapter\/?$/,
+  /^\/teacher\/courses\/[^/]+\/chapters\/[^/]+\/edit\/?$/,
+  /^\/teacher\/profile\/update\/?$/,
+  /^\/teacher\/add-exercise\/?$/,
+  /^\/teacher\/edit-exercise\/?$/
+];
+
+app.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    return next();
+  }
+  if (CSRF_EXEMPT_PATHS.has(req.path)) {
+    return next();
+  }
+  const hasHeaderToken = Boolean(req.headers['x-csrf-token'] || req.headers['csrf-token']);
+  if (!hasHeaderToken && req.is('multipart/form-data') && MULTIPART_CSRF_ROUTES.some((re) => re.test(req.path))) {
+    // Multipart body is parsed by route-level multer; verifyCsrf runs right after multer on these routes.
+    return next();
+  }
+  return verifyCsrf(req, res, next);
+});
 
 
 // ======================================
@@ -557,11 +619,17 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/admin', revalidateAdminSessionIfPresent);
 app.use('/admin/community', adminCommunityRouter);
 app.use('/admin/catalogue', adminCatalogueRouter);
 app.use('/admin', adminGovernanceRouter);
-app.use('/', adminGovernanceRouter);
-app.use('/', usersRouter);
+app.use((req, res, next) => (req.path.startsWith('/teacher') ? next() : injectAdminLocals()(req, res, next)));
+app.use('/', adminAuthRouter);
+app.use('/', adminStudentsRouter);
+app.use('/', adminTeachersRouter);
+app.use('/', adminGamificationRouter);
+app.use('/', adminPlatformRouter);
+app.use('/', adminCurriculumRouter);
 app.use('/teacher', teacherRouter);
 
 // ======================================

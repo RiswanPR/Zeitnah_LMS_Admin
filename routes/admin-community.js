@@ -4,23 +4,13 @@ const communityHelper = require('../Helpers/community-helper');
 const communityAnalyticsHelper = require('../Helpers/community-analytics-helper');
 const permissionsHelper = require('../Helpers/permissions-helper');
 const { requireCapability } = permissionsHelper;
+const adminHelper = require('../Helpers/admin-helper');
+const { verifyAdminLogin: verifyLogin } = require('../middleware/auth');
 const logger = require('../Helpers/logger');
-
-// Auth middleware for admin session
-const verifyLogin = (req, res, next) => {
-  if (req.session?.adminloggedIn) {
-    next();
-  } else {
-    if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
-      return res.status(401).json({ success: false, message: 'Unauthorized. Please log in again.' });
-    }
-    res.redirect('/login');
-  }
-};
 
 // Middleware: inject common locals for navigation and view toggle
 router.use((req, res, next) => {
-  const admin = req.session?.admin || null;
+  const admin = adminHelper.sanitizeAdminForSession(req.session?.admin);
   res.locals.admins = true;
   res.locals.sessionAdmin = admin;
   res.locals.isSuperuser = admin?.role === 'superuser';
@@ -65,8 +55,8 @@ const handleCommunityOverview = async (req, res) => {
       data: overviewData,
       dateRange: overviewData.dateRange,
       snapshot: overviewData.snapshot,
-      trends: overviewData.trends,
-      trendsJson: JSON.stringify(overviewData.trends),
+      trends: overviewData.trends || {},
+      trendsJson: JSON.stringify(overviewData.trends || {}),
       engagement: overviewData.engagement,
       moderation: overviewData.moderation,
       contentStatus: overviewData.contentStatus,
@@ -96,7 +86,7 @@ router.get('/overview', verifyLogin, requireCapability('moderate_content'), hand
 // ============================================================================
 
 // GET /admin/community/posts — List & Filter Posts
-router.get('/posts', verifyLogin, async (req, res) => {
+router.get('/posts', verifyLogin, requireCapability('moderate_content'), async (req, res) => {
   try {
     const filters = {
       search: req.query.search || '',
@@ -177,7 +167,7 @@ router.post('/posts/bulk', verifyLogin, requireCapability('moderate_content'), a
 });
 
 // GET /admin/community/posts/:id — Post Dossier & Detail
-router.get('/posts/:id', verifyLogin, validateCommunityIdParam('id'), async (req, res) => {
+router.get('/posts/:id', verifyLogin, requireCapability('moderate_content'), validateCommunityIdParam('id'), async (req, res) => {
   try {
     const post = await communityHelper.getPostById(req.params.id);
     if (!post) {
@@ -282,7 +272,7 @@ router.post('/posts/:id/pin', verifyLogin, requireCapability('moderate_content')
 // ============================================================================
 
 // GET /admin/community/comments — List Comments
-router.get('/comments', verifyLogin, async (req, res) => {
+router.get('/comments', verifyLogin, requireCapability('moderate_content'), async (req, res) => {
   try {
     const filters = {
       search: req.query.search || '',
@@ -355,7 +345,7 @@ router.post('/comments/bulk', verifyLogin, requireCapability('moderate_content')
 });
 
 // GET /admin/community/comments/:id — Comment Detail & Context
-router.get('/comments/:id', verifyLogin, validateCommunityIdParam('id'), async (req, res) => {
+router.get('/comments/:id', verifyLogin, requireCapability('moderate_content'), validateCommunityIdParam('id'), async (req, res) => {
   try {
     const comment = await communityHelper.getCommentById(req.params.id);
     if (!comment) {
@@ -424,7 +414,7 @@ router.post('/comments/:id/restore', verifyLogin, requireCapability('moderate_co
 // ============================================================================
 
 // GET /admin/community/stories — List Stories
-router.get('/stories', verifyLogin, async (req, res) => {
+router.get('/stories', verifyLogin, requireCapability('moderate_content'), async (req, res) => {
   try {
     const filters = {
       search: req.query.search || '',
@@ -499,7 +489,7 @@ router.post('/stories/bulk', verifyLogin, requireCapability('moderate_content'),
 });
 
 // GET /admin/community/stories/:id — Story Detail
-router.get('/stories/:id', verifyLogin, validateCommunityIdParam('id'), async (req, res) => {
+router.get('/stories/:id', verifyLogin, requireCapability('moderate_content'), validateCommunityIdParam('id'), async (req, res) => {
   try {
     const story = await communityHelper.getStoryById(req.params.id);
     if (!story) {
@@ -568,7 +558,7 @@ router.post('/stories/:id/restore', verifyLogin, requireCapability('moderate_con
 // ============================================================================
 
 // GET /admin/community/reports — List & Filter Reports
-router.get('/reports', verifyLogin, async (req, res) => {
+router.get('/reports', verifyLogin, requireCapability('moderate_content'), async (req, res) => {
   try {
     const filters = {
       search: req.query.search || '',
@@ -621,7 +611,7 @@ router.get('/reports', verifyLogin, async (req, res) => {
 });
 
 // GET /admin/community/reports/:id — Report Dossier & Detail
-router.get('/reports/:id', verifyLogin, validateCommunityIdParam('id'), async (req, res) => {
+router.get('/reports/:id', verifyLogin, requireCapability('moderate_content'), validateCommunityIdParam('id'), async (req, res) => {
   try {
     const report = await communityHelper.getReportById(req.params.id);
     if (!report) {
@@ -728,7 +718,7 @@ router.post('/reports/bulk', verifyLogin, requireCapability('moderate_content'),
 // ============================================================================
 
 // GET /admin/community/search — Search View & JSON API
-router.get('/search', verifyLogin, async (req, res) => {
+router.get('/search', verifyLogin, requireCapability('moderate_content'), async (req, res) => {
   try {
     const queryText = (req.query.q || req.query.search || '').trim();
     const type = (req.query.type || 'all').trim();
@@ -761,7 +751,7 @@ router.get('/search', verifyLogin, async (req, res) => {
   }
 });
 
-router.get('/api/search', verifyLogin, async (req, res) => {
+router.get('/api/search', verifyLogin, requireCapability('moderate_content'), async (req, res) => {
   try {
     const queryText = (req.query.q || req.query.search || '').trim();
     const type = (req.query.type || 'all').trim();

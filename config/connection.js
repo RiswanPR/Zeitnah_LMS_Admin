@@ -40,6 +40,9 @@ const connect = async (cb) => {
 // function to get the database instance
 const get = () => state.db;
 
+// function to get the underlying MongoClient (for transactions/sessions)
+const getClient = () => state.client || client;
+
 const close = async () => {
   if (state.client) {
     await state.client.close();
@@ -53,5 +56,6 @@ const close = async () => {
 module.exports = {
   connect,
   get,
+  getClient,
   close,
 };

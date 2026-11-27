@@ -1,10 +1,4 @@
-const dns = require('dns');
-
-dns.setServers([
-  '8.8.8.8',
-  '1.1.1.1'
-]);
-const axios = require('axios'); 
+const axios = require('axios');
 const FormData = require('form-data');
 const fs = require('fs');
 const http = require('http');
@@ -213,40 +207,40 @@ module.exports = {
   // =========================
   // DELETE VIDEO
   // =========================
-deleteVideo: async (videoId) => {
+  deleteVideo: async (videoId) => {
     try {
 
-        if (!videoId) return true;
+      if (!videoId) return true;
 
-        const response = await client.delete(
-            API_URL,
-            {
-                params: {
-                    videos: videoId
-                },
-                headers: {
-                    Accept: 'application/json',
-                    Authorization:
-                        `Apisecret ${API_SECRET}`,
-                    'Content-Type':
-                        'application/json'
-                }
-            }
-        );
+      const response = await client.delete(
+        API_URL,
+        {
+          params: {
+            videos: videoId
+          },
+          headers: {
+            Accept: 'application/json',
+            Authorization:
+              `Apisecret ${API_SECRET}`,
+            'Content-Type':
+              'application/json'
+          }
+        }
+      );
 
 
 
-        return true;
+      return true;
 
     } catch (err) {
-        console.error(
-            '❌ VdoCipher Delete Error:',
-            err.response?.data || err.message
-        );
+      console.error(
+        '❌ VdoCipher Delete Error:',
+        err.response?.data || err.message
+      );
 
-        return false;
+      return false;
     }
-},
+  },
 
   getVideoInfo: async (videoId) => {
     try {

@@ -10,65 +10,18 @@ const analyticsHelper = require('../Helpers/analytics-helper');
 const networkHelper = require('../Helpers/network-helper');
 const permissionsHelper = require('../Helpers/permissions-helper');
 const { requireCapability } = permissionsHelper;
+const adminHelper = require('../Helpers/admin-helper');
+const { verifyAdminLogin: verifyLogin } = require('../middleware/auth');
+const { validateObjectIds } = require('../middleware/validation');
+const { injectAdminLocals } = require('../middleware/admin-locals');
 const db = require('../config/connection');
 const collection = require('../config/collections');
 const auditHelper = require('../Helpers/audit-helper');
 const verificationHelper = require('../Helpers/verification-helper');
 const errorHelper = require('../Helpers/error-helper');
 
-// Auth middleware
-const verifyLogin = (req, res, next) => {
-  if (req.session?.adminloggedIn) {
-    next();
-  } else {
-    if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
-      return res.status(401).json({ success: false, message: 'Unauthorized. Please log in again.' });
-    }
-    res.redirect('/login');
-  }
-};
-
-const validateObjectIds = (paramNames) => {
-  return (req, res, next) => {
-    for (const name of paramNames) {
-      const value = req.params[name] || req.body[name] || req.query[name];
-      if (value && !ObjectId.isValid(value)) {
-        if (req.xhr || req.headers.accept?.indexOf('json') > -1 || req.method === 'POST') {
-          return res.status(400).json({ success: false, message: `Invalid identifier: ${name}` });
-        }
-        return res.status(400).render('error', { message: `Invalid identifier: ${name}` });
-      }
-    }
-    next();
-  };
-};
-
 // Inject locals for admin navigation & view state
-router.use((req, res, next) => {
-  const admin = req.session?.admin || null;
-  res.locals.admins = true;
-  res.locals.sessionAdmin = admin;
-  res.locals.isSuperuser = admin?.role === 'superuser';
-  res.locals.viewMode = req.query?.view === 'table' ? 'table' : 'card';
-  res.locals.adminCapabilities = permissionsHelper.getAdminCapabilities(admin);
-  res.locals.canManageNetwork = permissionsHelper.hasCapability(admin, 'manage_network');
-  res.locals.canAssignEducator = permissionsHelper.hasCapability(admin, 'assign_educator');
-  res.locals.canManageAccountStatus = permissionsHelper.hasCapability(admin, 'manage_account_status');
-  res.locals.canManageSessions = permissionsHelper.hasCapability(admin, 'manage_user_sessions');
-  res.locals.canManageUsernames = permissionsHelper.hasCapability(admin, 'manage_usernames');
-  res.locals.canManageVerification = permissionsHelper.hasCapability(admin, 'manage_verification');
-  res.locals.canViewVerificationEvidence = permissionsHelper.hasCapability(admin, 'view_verification_evidence');
-  res.locals.canReviewBusinesses = permissionsHelper.hasCapability(admin, 'review_businesses');
-  res.locals.canDeleteBusinesses = permissionsHelper.hasCapability(admin, 'delete_businesses');
-  res.locals.canManageJobs = permissionsHelper.hasCapability(admin, 'manage_jobs');
-  res.locals.canModerateContent = permissionsHelper.hasCapability(admin, 'moderate_content');
-  res.locals.canManageAI = permissionsHelper.hasCapability(admin, 'manage_ai_config');
-  res.locals.canManageTaxonomy = permissionsHelper.hasCapability(admin, 'manage_taxonomy');
-  res.locals.canViewAuditLogs = permissionsHelper.hasCapability(admin, 'view_audit_logs');
-  res.locals.canViewErrors = permissionsHelper.hasCapability(admin, 'view_system_errors');
-  res.locals.canManageSettings = permissionsHelper.hasCapability(admin, 'manage_settings');
-  next();
-});
+router.use(injectAdminLocals({ setAdminsFlag: true }));
 
 // ─────────────────────────────────────────────────────────
 // PHASE 1: NETWORK & PROFILE ADMINISTRATION
@@ -125,11 +78,11 @@ const handleUserDirectory = async (req, res) => {
 };
 
 // Network Users Directory is canonically mounted at /admin/network/users
-router.get('/network/users', verifyLogin, handleUserDirectory);
+router.get('/network/users', verifyLogin, requireCapability('manage_network'), handleUserDirectory);
 
 // If /admin/network is requested, redirect to /admin/network/users.
 // If root /network is requested, pass through to usersRouter profiles directory without shadowing.
-router.get('/network', verifyLogin, (req, res, next) => {
+router.get('/network', verifyLogin, requireCapability('manage_network'), (req, res, next) => {
   if (req.baseUrl === '/admin') {
     return res.redirect('/admin/network/users');
   }
@@ -137,7 +90,7 @@ router.get('/network', verifyLogin, (req, res, next) => {
 });
 
 // Enterprise User Governance Dossier
-router.get('/network/users/:id', verifyLogin, validateObjectIds(['id']), async (req, res) => {
+router.get('/network/users/:id', verifyLogin, requireCapability('manage_network'), validateObjectIds(['id']), async (req, res) => {
   try {
     const dossier = await governanceHelper.getUserGovernanceDossier(req.params.id, req.session.admin, req);
     if (!dossier) {
@@ -395,7 +348,7 @@ router.post('/network/users/:id/verification', verifyLogin, requireCapability('m
 });
 
 // Infrastructure Taxonomy Administration
-router.get('/network/taxonomy', verifyLogin, async (req, res) => {
+router.get('/network/taxonomy', verifyLogin, requireCapability('manage_taxonomy'), async (req, res) => {
   try {
     const skills = await careerAdminHelper.getSkillGraph();
     const roles = careerAdminHelper.getRoles();
@@ -420,7 +373,7 @@ router.get('/network/taxonomy', verifyLogin, async (req, res) => {
 // ─────────────────────────────────────────────────────────
 
 // Business Review Center
-router.get('/businesses', verifyLogin, async (req, res) => {
+router.get('/businesses', verifyLogin, requireCapability(['review_businesses', 'manage_businesses']), async (req, res) => {
   try {
     const filters = {
       tab: req.query.tab || 'all',
@@ -448,7 +401,7 @@ router.get('/businesses', verifyLogin, async (req, res) => {
 });
 
 // Business Review Detail
-router.get('/businesses/:id', verifyLogin, validateObjectIds(['id']), async (req, res) => {
+router.get('/businesses/:id', verifyLogin, requireCapability(['review_businesses', 'manage_businesses']), validateObjectIds(['id']), async (req, res) => {
   try {
     const details = await governanceHelper.getBusinessById(req.params.id, req.session.admin);
     if (!details || details.business?.isDeleted || details.business?.status === 'DELETED') {
@@ -614,7 +567,7 @@ router.post('/businesses/:id/members/:memberId/role', verifyLogin, requireCapabi
 });
 
 // Job Governance Center
-router.get('/jobs', verifyLogin, async (req, res) => {
+router.get('/jobs', verifyLogin, requireCapability(['manage_jobs', 'moderate_jobs']), async (req, res) => {
   try {
     const filters = {
       tab: req.query.tab || 'all',
@@ -644,7 +597,7 @@ router.get('/jobs', verifyLogin, async (req, res) => {
 });
 
 // Job Inspection
-router.get('/jobs/:id', verifyLogin, validateObjectIds(['id']), async (req, res) => {
+router.get('/jobs/:id', verifyLogin, requireCapability(['manage_jobs', 'moderate_jobs']), validateObjectIds(['id']), async (req, res) => {
   try {
     const details = await governanceHelper.getJobById(req.params.id);
     if (!details) {
@@ -799,11 +752,11 @@ router.post('/jobs/:id/flag', verifyLogin, requireCapability('moderate_content')
 // ─────────────────────────────────────────────────────────
 
 // AI Matching Dashboard
-router.get('/ai', verifyLogin, async (req, res) => {
+router.get('/ai', verifyLogin, requireCapability(['view_ai_metrics', 'manage_ai_config']), async (req, res) => {
   res.redirect('/admin/ai/matching');
 });
 
-router.get('/ai/matching', verifyLogin, async (req, res) => {
+router.get('/ai/matching', verifyLogin, requireCapability(['view_ai_metrics', 'manage_ai_config']), async (req, res) => {
   try {
     const [metrics, modelVersions, failureStats, config] = await Promise.all([
       aiAdminHelper.getAIMatchingMetrics(),
@@ -827,7 +780,7 @@ router.get('/ai/matching', verifyLogin, async (req, res) => {
 });
 
 // Job -> Talent Monitoring
-router.get('/ai/job-matches', verifyLogin, async (req, res) => {
+router.get('/ai/job-matches', verifyLogin, requireCapability(['view_ai_metrics', 'manage_ai_config', 'view_matching_data', 'manage_jobs']), async (req, res) => {
   try {
     const jobId = req.query.jobId || '';
     const filters = {
@@ -860,7 +813,7 @@ router.get('/ai/job-matches', verifyLogin, async (req, res) => {
 });
 
 // Talent -> Job Monitoring
-router.get('/ai/talent-recommendations', verifyLogin, async (req, res) => {
+router.get('/ai/talent-recommendations', verifyLogin, requireCapability(['view_ai_metrics', 'manage_ai_config', 'view_matching_data']), async (req, res) => {
   try {
     const userId = req.query.userId || '';
     const filters = {
@@ -885,7 +838,7 @@ router.get('/ai/talent-recommendations', verifyLogin, async (req, res) => {
 });
 
 // Matching Configuration
-router.get('/ai/config', verifyLogin, async (req, res) => {
+router.get('/ai/config', verifyLogin, requireCapability(['manage_ai_config', 'view_ai_metrics']), async (req, res) => {
   try {
     const config = await aiAdminHelper.getMatchingConfig();
     const modelVersions = aiAdminHelper.getAIModelVersions();
@@ -924,12 +877,12 @@ router.post('/ai/config', verifyLogin, requireCapability('manage_ai_config'), as
 // PHASE 4: CAREER INTELLIGENCE ADMINISTRATION
 // ─────────────────────────────────────────────────────────
 
-router.get('/career-intelligence', verifyLogin, (req, res) => {
+router.get('/career-intelligence', verifyLogin, requireCapability(['manage_taxonomy', 'manage_ai_config', 'view_ai_metrics']), (req, res) => {
   res.redirect('/admin/career-intelligence/roles');
 });
 
 // Role Taxonomy
-router.get('/career-intelligence/roles', verifyLogin, async (req, res) => {
+router.get('/career-intelligence/roles', verifyLogin, requireCapability(['manage_taxonomy', 'manage_ai_config', 'view_ai_metrics']), async (req, res) => {
   try {
     const filters = {
       discipline: req.query.discipline || 'all',
@@ -954,7 +907,7 @@ router.get('/career-intelligence/roles', verifyLogin, async (req, res) => {
 });
 
 // Skill Graph & Aliases
-router.get('/career-intelligence/skills', verifyLogin, async (req, res) => {
+router.get('/career-intelligence/skills', verifyLogin, requireCapability(['manage_taxonomy', 'manage_ai_config', 'view_ai_metrics']), async (req, res) => {
   try {
     const filters = {
       category: req.query.category || 'all',
@@ -998,7 +951,7 @@ router.post('/career-intelligence/skills/alias', verifyLogin, requireCapability(
 });
 
 // Career Pathways
-router.get('/career-intelligence/pathways', verifyLogin, async (req, res) => {
+router.get('/career-intelligence/pathways', verifyLogin, requireCapability(['manage_taxonomy', 'manage_ai_config', 'view_ai_metrics']), async (req, res) => {
   try {
     const pathways = careerAdminHelper.getCareerPathways();
 
@@ -1015,7 +968,7 @@ router.get('/career-intelligence/pathways', verifyLogin, async (req, res) => {
 });
 
 // Market Intelligence
-router.get('/career-intelligence/market', verifyLogin, async (req, res) => {
+router.get('/career-intelligence/market', verifyLogin, requireCapability(['manage_taxonomy', 'manage_ai_config', 'view_ai_metrics']), async (req, res) => {
   try {
     const market = await careerAdminHelper.getMarketIntelligence();
 
@@ -1032,7 +985,7 @@ router.get('/career-intelligence/market', verifyLogin, async (req, res) => {
 });
 
 // Career Assistant Monitoring
-router.get('/career-intelligence/assistant', verifyLogin, async (req, res) => {
+router.get('/career-intelligence/assistant', verifyLogin, requireCapability(['manage_taxonomy', 'manage_ai_config', 'view_ai_metrics']), async (req, res) => {
   try {
     const telemetry = careerAdminHelper.getCareerAssistantTelemetry();
 
@@ -1052,7 +1005,7 @@ router.get('/career-intelligence/assistant', verifyLogin, async (req, res) => {
 // ─────────────────────────────────────────────────────────
 
 // Moderation Center
-router.get('/moderation', verifyLogin, async (req, res) => {
+router.get('/moderation', verifyLogin, requireCapability('moderate_content'), async (req, res) => {
   try {
     const filters = {
       tab: req.query.tab || 'open',
@@ -1101,7 +1054,7 @@ router.post('/moderation/reports/:id/resolve', verifyLogin, requireCapability('m
 });
 
 // Unified Analytics Dashboard
-router.get('/analytics', verifyLogin, async (req, res) => {
+router.get('/analytics', verifyLogin, requireCapability(['view_audit_logs', 'view_system_errors']), async (req, res) => {
   try {
     const analytics = await analyticsHelper.getUnifiedAnalytics();
 
@@ -1122,7 +1075,7 @@ router.get('/analytics', verifyLogin, async (req, res) => {
 // ─────────────────────────────────────────────────────────
 
 // Verification Review Center
-router.get('/verification', verifyLogin, async (req, res) => {
+router.get('/verification', verifyLogin, requireCapability(['manage_verification', 'view_verification_evidence']), async (req, res) => {
   try {
     const filters = {
       category: req.query.category || 'all',
@@ -1148,7 +1101,7 @@ router.get('/verification', verifyLogin, async (req, res) => {
 });
 
 // Verification Detail (Evidence Protected)
-router.get('/verification/:id', verifyLogin, validateObjectIds(['id']), async (req, res) => {
+router.get('/verification/:id', verifyLogin, requireCapability(['manage_verification', 'view_verification_evidence']), validateObjectIds(['id']), async (req, res) => {
   try {
     const details = await verificationHelper.getVerificationById(req.params.id, req.session.admin);
     if (!details) {

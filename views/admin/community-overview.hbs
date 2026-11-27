@@ -627,7 +627,7 @@
 <!-- SCRIPT: CHART.JS RENDERING & THEME INTEGRATION -->
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const rawTrendsData = {{{trendsJson}}};
+    const rawTrendsData = {{{safeJson trends}}};
     let trendsChartInstance = null;
     let currentMode = 'all';
 

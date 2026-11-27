@@ -428,12 +428,31 @@
     let studentManageUserId = '{{student._id}}';
     let usernameDebounceTimer = null;
 
+    function setAvailabilityBadge(className, iconClass, text) {
+        const badge = document.getElementById('editStudentModalAvailabilityBadge');
+        if (!badge) return;
+        if (!text) {
+            badge.textContent = '';
+            return;
+        }
+        const span = document.createElement('span');
+        span.className = className;
+        if (iconClass) {
+            const icon = document.createElement('i');
+            icon.className = iconClass;
+            span.appendChild(icon);
+            span.appendChild(document.createTextNode(' '));
+        }
+        span.appendChild(document.createTextNode(text));
+        badge.replaceChildren(span);
+    }
+
     function openEditStudentUsernameModal() {
-        document.getElementById('editStudentModalUserName').innerText = '{{student.name}}';
-        document.getElementById('editStudentModalUserEmail').innerText = '{{#if student.email}}{{student.email}}{{else}}{{student.Email}}{{/if}}';
-        document.getElementById('editStudentModalCurrentUsername').innerText = '{{student.username}}' ? '@{{student.username}}' : '@none';
+        document.getElementById('editStudentModalUserName').textContent = '{{student.name}}';
+        document.getElementById('editStudentModalUserEmail').textContent = '{{#if student.email}}{{student.email}}{{else}}{{student.Email}}{{/if}}';
+        document.getElementById('editStudentModalCurrentUsername').textContent = '{{student.username}}' ? '@{{student.username}}' : '@none';
         document.getElementById('editStudentModalNewInput').value = '{{student.username}}';
-        document.getElementById('editStudentModalAvailabilityBadge').innerHTML = '';
+        setAvailabilityBadge('', '', '');
         document.getElementById('editStudentModalSaveBtn').disabled = true;
 
         const inCooldown = {{#if student.isCooldownActive}}true{{else}}false{{/if}};
@@ -450,32 +469,31 @@
         clearTimeout(usernameDebounceTimer);
         const input = document.getElementById('editStudentModalNewInput');
         const saveBtn = document.getElementById('editStudentModalSaveBtn');
-        const badge = document.getElementById('editStudentModalAvailabilityBadge');
         const rawVal = input.value.trim().replace(/^@/, '');
 
         if (!rawVal) {
-            badge.innerHTML = '';
+            setAvailabilityBadge('', '', '');
             saveBtn.disabled = true;
             return;
         }
 
-        badge.innerHTML = '<span class="text-muted"><i class="fa-solid fa-spinner fa-spin me-1"></i> Checking availability...</span>';
+        setAvailabilityBadge('text-muted', 'fa-solid fa-spinner fa-spin', 'Checking availability...');
         saveBtn.disabled = true;
 
         usernameDebounceTimer = setTimeout(() => {
-            fetch(`/usernames/api/check-availability?username=${encodeURIComponent(rawVal)}&excludeUserId=${studentManageUserId}`)
+            fetch(`/usernames/api/check-availability?username=${encodeURIComponent(rawVal)}&excludeUserId=${encodeURIComponent(studentManageUserId)}`)
                 .then(res => res.json())
                 .then(data => {
                     if (data.available) {
-                        badge.innerHTML = `<span class="text-success fw-bold"><i class="fa-solid fa-circle-check me-1"></i> @${data.username} is available</span>`;
+                        setAvailabilityBadge('text-success fw-bold', 'fa-solid fa-circle-check', `@${data.username || rawVal} is available`);
                         saveBtn.disabled = false;
                     } else {
-                        badge.innerHTML = `<span class="text-danger fw-semibold"><i class="fa-solid fa-circle-xmark me-1"></i> ${data.reason || 'Unavailable'}</span>`;
+                        setAvailabilityBadge('text-danger fw-semibold', 'fa-solid fa-circle-xmark', data.reason || 'Unavailable');
                         saveBtn.disabled = true;
                     }
                 })
-                .catch(err => {
-                    badge.innerHTML = `<span class="text-danger">Error checking availability</span>`;
+                .catch(() => {
+                    setAvailabilityBadge('text-danger', '', 'Error checking availability');
                     saveBtn.disabled = true;
                 });
         }, 300);
@@ -506,7 +524,7 @@
         if (typeof Swal !== 'undefined') {
             Swal.fire({
                 title: 'Confirm Username Change',
-                html: `Change learner handle to <strong>@${newUsername.replace(/^@/, '')}</strong>?<br><small class="text-muted">Reason: ${reason}</small>`,
+                text: `Change learner handle to @${newUsername.replace(/^@/, '')}? Reason: ${reason}`,
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonColor: '#12314c',

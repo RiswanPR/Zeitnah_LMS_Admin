@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node ./bin/www",
     "dev": "nodemon bin/www",
-    "test": "node test/username.test.js",
+    "test": "node test/finance-panel.test.js",
     "test:governance": "node test/admin-governance.test.js",
     "test:phase1": "node test/admin-phase1-governance.test.js",
     "test:views": "node test/admin-view-toggle-and-buttons.test.js",
@@ -17,7 +17,7 @@
     "test:reports": "node test/admin-community-reports.test.js",
     "test:analytics": "node test/admin-community-analytics.test.js",
     "test:dashboard": "node test/admin-dashboard.test.js",
-    "test:all": "node test/admin-phase1-governance.test.js && node test/admin-governance.test.js && node test/admin-view-toggle-and-buttons.test.js && node test/admin-phase1-security-hardening.test.js && node test/admin-phase2-educator-bridge.test.js && node test/admin-delete-business.test.js && node test/admin-community.test.js && node test/admin-community-reports.test.js && node test/admin-community-analytics.test.js && node test/admin-dashboard.test.js",
+    "test:all": "node test/finance-panel.test.js && node test/email-security.test.js && node test/catalogue-database-foundation.test.js && node test/catalogue-admin-service.test.js && node test/catalogue-admin-ui.test.js && node test/catalogue-admin-requests.test.js",
     "test:gamification": "node test/gamification.test.js",
     "gamification:migrate": "node scripts/gamification-migrate.js",
     "usernames:health": "node scripts/usernames-health.js",

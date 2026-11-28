@@ -665,8 +665,85 @@ const applyExpiredAccessCut = async ({
   };
 };
 
+const shouldClearSettledFeeHold = (ledgerDoc, pendingAmount) => {
+  if (!ledgerDoc || roundCurrency(pendingAmount) > 0) return false;
+  if (ledgerDoc.accessStatus === 'denied_expired' || ledgerDoc.removedFromCourse === true) {
+    return false;
+  }
+  return Boolean(
+    ledgerDoc.feeAccessDenied === true ||
+    ledgerDoc.accessStatus === 'denied_pending_fee'
+  );
+};
+
+const applySettledFeeAccessClearToUpdate = ({
+  ledgerDoc,
+  pendingAmount,
+  setFields,
+  pushFields = null,
+  reason = 'Cleared automatically upon fee settlement',
+  actor = null,
+  now = new Date(),
+}) => {
+  if (roundCurrency(pendingAmount) <= 0) {
+    setFields.feeDeadline = null;
+    setFields.autoDenyOnDeadline = false;
+  }
+  if (!shouldClearSettledFeeHold(ledgerDoc, pendingAmount)) {
+    return false;
+  }
+  setFields.feeAccessDenied = false;
+  setFields.accessStatus = 'active';
+  setFields.feeAccessReason = '';
+  setFields.lastAccessActionReason = reason;
+  setFields.feeAccessUpdatedAt = now;
+  setFields.feeAccessUpdatedBy = actor?._id ? String(actor._id) : null;
+  setFields.feeAccessUpdatedByEmail = String(actor?.email || actor?.Email || '');
+  if (pushFields) {
+    pushFields.accessHistory = {
+      $each: [
+        {
+          denied: false,
+          accessStatus: 'active',
+          reason,
+          updatedBy: actor?._id ? String(actor._id) : null,
+          updatedByEmail: String(actor?.email || actor?.Email || ''),
+          updatedAt: now,
+        },
+      ],
+      $slice: -25,
+    };
+  }
+  return true;
+};
+
+const syncClearedCourseAccessOnStudent = async ({
+  studentsCol,
+  studentId,
+  courseId,
+  now = new Date(),
+  sessionOpt = {},
+}) => {
+  if (!studentsCol || !studentId || !courseId || !ObjectId.isValid(studentId)) {
+    return;
+  }
+  await studentsCol.updateOne(
+    { _id: new ObjectId(studentId), 'course.courseId': String(courseId) },
+    {
+      $set: {
+        'course.$.feeAccessDenied': false,
+        'course.$.accessStatus': 'active',
+        'course.$.feeAccessReason': '',
+        'course.$.feeAccessUpdatedAt': now,
+      },
+    },
+    sessionOpt
+  );
+};
+
 /**
  * Automatically cut/deny access for any active student or course enrollment whose End_Date has passed.
+ * Excludes records already deactivated as denied_expired so >200 historical expiries never starve newer ones.
  */
 const runAutoCutExpiredEnrollments = async ({
   now = new Date(),
@@ -686,9 +763,24 @@ const runAutoCutExpiredEnrollments = async ({
   const studentQuery = {
     'account_Status.isDeleted': { $ne: true },
     ...(validStudentId ? { _id: validStudentId } : {}),
-    $or: [
-      { End_Date: { $lt: now } },
-      { 'course.End_Date': { $lt: now } },
+    $and: [
+      {
+        $or: [
+          { End_Date: { $lt: now } },
+          { 'course.End_Date': { $lt: now } },
+        ],
+      },
+      ...(validStudentId
+        ? []
+        : [
+            {
+              $or: [
+                { status: { $ne: false } },
+                { 'course.accessStatus': { $ne: 'denied_expired' } },
+                { 'course.feeAccessDenied': { $ne: true } },
+              ],
+            },
+          ]),
     ],
   };
 
@@ -841,6 +933,7 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
     );
 
     const bulkOps = [];
+    const settledPairsToSync = [];
     let batchRestores = 0;
 
     for (const student of batch) {
@@ -949,10 +1042,10 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
             discount: existingLedger.discount || 0,
             paidAmount: existingLedger.paidAmount || 0,
           });
-          const shouldAutoRestoreSettled =
-            healed.pendingAmount <= 0 &&
-            existingLedger.feeAccessDenied === true &&
-            existingLedger.accessStatus === 'denied_pending_fee';
+          const shouldAutoRestoreSettled = shouldClearSettledFeeHold(
+            existingLedger,
+            healed.pendingAmount
+          );
 
           const needsBalanceHeal =
             existingLedger.courseFee === undefined ||
@@ -972,20 +1065,27 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
               status: healed.status,
               updatedAt: now,
             };
-            if (healed.pendingAmount <= 0) {
-              healSet.feeDeadline = null;
-              healSet.autoDenyOnDeadline = false;
+            const healPush = {};
+            const restoredAccess = applySettledFeeAccessClearToUpdate({
+              ledgerDoc: existingLedger,
+              pendingAmount: healed.pendingAmount,
+              setFields: healSet,
+              pushFields: healPush,
+              reason: 'Settled upon balance reconciliation',
+              actor: null,
+              now,
+            });
+            const updateSpec = { $set: healSet };
+            if (Object.keys(healPush).length > 0) {
+              updateSpec.$push = healPush;
             }
-            if (shouldAutoRestoreSettled) {
-              healSet.feeAccessDenied = false;
-              healSet.accessStatus = 'active';
-              healSet.feeAccessReason = 'Settled upon balance reconciliation';
-              healSet.feeAccessUpdatedAt = now;
+            if (restoredAccess) {
+              settledPairsToSync.push({ studentId: student._id, courseId: cIdStr });
             }
             bulkOps.push({
               updateOne: {
                 filter: { _id: existingLedger._id, removedFromCourse: { $ne: true } },
-                update: { $set: healSet },
+                update: updateSpec,
               },
             });
           }
@@ -1055,6 +1155,14 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
     if (!bulkOps.length) return;
 
     const res = await ledgerCol.bulkWrite(bulkOps, { ordered: false });
+    for (const pair of settledPairsToSync) {
+      await syncClearedCourseAccessOnStudent({
+        studentsCol,
+        studentId: pair.studentId,
+        courseId: pair.courseId,
+        now,
+      });
+    }
     totalSynced += res?.upsertedCount || 0;
     totalRestored += batchRestores > 0 ? Math.min(batchRestores, res?.modifiedCount ?? batchRestores) : 0;
   };
@@ -1667,19 +1775,44 @@ const recordStudentPayment = async (ledgerId, { amount, method = 'cash', referen
       ? { _id: lId }
       : { _id: lId, paidAmount: updated.paidAmount };
 
+    const finalizeSet = {
+      netFee,
+      paidAmount: newPaidAmount,
+      pendingAmount: newPendingAmount,
+      status: nextStatus,
+      updatedAt: now,
+    };
+    const finalizePush = {};
+    const accessRestored = applySettledFeeAccessClearToUpdate({
+      ledgerDoc: updated,
+      pendingAmount: newPendingAmount,
+      setFields: finalizeSet,
+      pushFields: finalizePush,
+      reason: cleanNote || 'Cleared automatically upon full fee payment',
+      actor,
+      now,
+    });
+
+    const finalizeUpdate = { $set: finalizeSet };
+    if (Object.keys(finalizePush).length > 0) {
+      finalizeUpdate.$push = finalizePush;
+    }
+
     await ledgerCol.updateOne(
       finalizeFilter,
-      {
-        $set: {
-          netFee,
-          paidAmount: newPaidAmount,
-          pendingAmount: newPendingAmount,
-          status: nextStatus,
-          updatedAt: now,
-        },
-      },
+      finalizeUpdate,
       sessionOpt
     );
+
+    if (accessRestored && updated.studentId && updated.courseId) {
+      await syncClearedCourseAccessOnStudent({
+        studentsCol,
+        studentId: updated.studentId,
+        courseId: updated.courseId,
+        now,
+        sessionOpt,
+      });
+    }
 
     if (updated.studentId && ObjectId.isValid(updated.studentId)) {
       await reconcileStudentPaidAmount(updated.studentId, sessionOpt);
@@ -1697,6 +1830,7 @@ const recordStudentPayment = async (ledgerId, { amount, method = 'cash', referen
       paidAmount: newPaidAmount,
       pendingAmount: newPendingAmount,
       status: nextStatus,
+      accessRestored,
     };
   });
 };
@@ -2921,6 +3055,7 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '', reason = '
     300
   );
   const ledgerCol = db.get().collection(collection.STUDENT_FEES_COLLECTION);
+  const studentsCol = db.get().collection(collection.STUDENTS_COLLECTION);
   const lId = new ObjectId(ledgerId);
   const now = new Date();
 
@@ -2958,24 +3093,36 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '', reason = '
       updatedAt: now,
     };
 
+    const discountSetFields = {
+      discount: cleanDiscount,
+      netFee: newNetFee,
+      pendingAmount: newPendingAmount,
+      status: nextStatus,
+      discountNote: cleanNote,
+      discountUpdatedBy: actor?._id ? String(actor._id) : null,
+      updatedAt: now,
+    };
+    const discountPushFields = {
+      discountHistory: {
+        $each: [discountHistoryEntry],
+        $slice: -25,
+      },
+    };
+    const accessRestored = applySettledFeeAccessClearToUpdate({
+      ledgerDoc: existing,
+      pendingAmount: newPendingAmount,
+      setFields: discountSetFields,
+      pushFields: discountPushFields,
+      reason: cleanNote || 'Cleared automatically upon discount adjustment',
+      actor,
+      now,
+    });
+
     const updateRes = await ledgerCol.findOneAndUpdate(
       { _id: lId, courseFee: existing.courseFee, paidAmount: existing.paidAmount },
       {
-        $set: {
-          discount: cleanDiscount,
-          netFee: newNetFee,
-          pendingAmount: newPendingAmount,
-          status: nextStatus,
-          discountNote: cleanNote,
-          discountUpdatedBy: actor?._id ? String(actor._id) : null,
-          updatedAt: now,
-        },
-        $push: {
-          discountHistory: {
-            $each: [discountHistoryEntry],
-            $slice: -25,
-          },
-        },
+        $set: discountSetFields,
+        $push: discountPushFields,
       },
       { returnDocument: 'after', ...sessionOpt }
     );
@@ -2983,6 +3130,16 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '', reason = '
     const updated = unwrapFindOneAndUpdateDoc(updateRes);
     if (!updated) {
       throw new Error('Fee ledger was updated concurrently. Please refresh and try again.');
+    }
+
+    if (accessRestored && updated.studentId && updated.courseId) {
+      await syncClearedCourseAccessOnStudent({
+        studentsCol,
+        studentId: updated.studentId,
+        courseId: updated.courseId,
+        now,
+        sessionOpt,
+      });
     }
 
     return {
@@ -2998,6 +3155,7 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '', reason = '
       paidAmount,
       pendingAmount: newPendingAmount,
       status: nextStatus,
+      accessRestored,
     };
   });
 };
@@ -3108,6 +3266,7 @@ const bulkUpdateCourseStudentLedgers = async (
   const database = db.get();
   const coursesCol = database.collection(collection.COURSE_COLLECTION);
   const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
+  const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
   const actorId = actor?._id ? String(actor._id) : null;
   const actorName = String(actor?.name || actor?.Name || 'Finance');
   const actorEmail = String(actor?.email || actor?.Email || '');
@@ -3220,6 +3379,15 @@ const bulkUpdateCourseStudentLedgers = async (
         updatedAt: now,
       };
       const pushFields = {};
+      const accessRestored = applySettledFeeAccessClearToUpdate({
+        ledgerDoc: existing,
+        pendingAmount: newPendingAmount,
+        setFields,
+        pushFields,
+        reason: cleanNote || 'Cleared automatically upon bulk billing update',
+        actor,
+        now,
+      });
 
       if (discountChanged) {
         setFields.discountNote = cleanNote;
@@ -3295,6 +3463,16 @@ const bulkUpdateCourseStudentLedgers = async (
         continue;
       }
 
+      if (accessRestored && saved.studentId && saved.courseId) {
+        await syncClearedCourseAccessOnStudent({
+          studentsCol,
+          studentId: saved.studentId,
+          courseId: saved.courseId,
+          now,
+          sessionOpt,
+        });
+      }
+
       if (paidChanged && saved.studentId && ObjectId.isValid(saved.studentId)) {
         affectedStudentIds.add(String(saved.studentId));
       }
@@ -3313,6 +3491,7 @@ const bulkUpdateCourseStudentLedgers = async (
         paidDelta: paidChanged ? paidDelta : 0,
         pendingAmount: newPendingAmount,
         status: nextStatus,
+        accessRestored,
         paymentId: paymentEntry ? String(paymentEntry._id) : null,
       });
     }

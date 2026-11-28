@@ -555,84 +555,89 @@
             </button>
             {{/if}}
             {{/if}}
-            <div class="dropdown d-inline-block ms-auto">
-              <button class="btn btn-sm zn-fin-btn-outline dropdown-toggle" type="button" data-bs-toggle="dropdown"
-                aria-expanded="false">
+            <div class="dropdown zn-fin-manage-dropdown d-inline-block ms-auto">
+              <button class="btn btn-sm zn-fin-btn-outline dropdown-toggle zn-fin-manage-btn" type="button"
+                data-bs-toggle="dropdown" aria-haspopup="menu" aria-expanded="false"
+                aria-label="Manage {{this.studentName}}">
                 Manage
               </button>
-              <ul class="dropdown-menu dropdown-menu-end">
+              <ul class="dropdown-menu dropdown-menu-end zn-fin-manage-menu" role="menu">
                 {{#if (or ../canRecordPayments ../canManageCoursePricing ../canEnforceFeeAccess ../isSuperuser)}}
-                <li>
-                  <button type="button" class="dropdown-item btn-edit-finance-student"
+                <li role="none">
+                  <button type="button" role="menuitem" class="dropdown-item btn-edit-finance-student"
                     data-student-id="{{this.studentId}}" data-ledger-id="{{this._id}}">
-                    <i class="fa-regular fa-pen-to-square me-2"></i>Edit / Manage Student
+                    <i class="fa-regular fa-pen-to-square zn-fin-menu-icon"></i>Edit / Manage Student
                   </button>
                 </li>
                 {{/if}}
                 {{#if (or ../canRecordPayments ../canManageCoursePricing ../isSuperuser)}}
-                <li>
-                  <button type="button" class="dropdown-item btn-enroll-existing-student"
+                <li role="none">
+                  <button type="button" role="menuitem" class="dropdown-item btn-enroll-existing-student"
                     data-student-id="{{this.studentId}}" data-ledger-id="{{this._id}}">
-                    <i class="fa-solid fa-plus me-2"></i>Enroll in Course
+                    <i class="fa-solid fa-plus zn-fin-menu-icon"></i>Enroll in Course
                   </button>
                 </li>
                 {{/if}}
                 {{#if (or ../canManageCoursePricing ../canRecordPayments ../isSuperuser)}}
-                <li>
-                  <button type="button" class="dropdown-item btn-adjust-discount" data-ledger-id="{{this._id}}"
-                    data-student-name="{{this.studentName}}" data-course-fee="{{this.courseFee}}"
-                    data-paid="{{this.paidAmount}}" data-discount="{{this.discount}}">
-                    <i class="fa-solid fa-percent me-2"></i>Adjust Discount
+                <li role="none">
+                  <button type="button" role="menuitem" class="dropdown-item btn-adjust-discount"
+                    data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                    data-course-fee="{{this.courseFee}}" data-paid="{{this.paidAmount}}" data-discount="{{this.discount}}">
+                    <i class="fa-solid fa-percent zn-fin-menu-icon"></i>Adjust Discount
                   </button>
                 </li>
                 {{/if}}
                 {{#if (or ../canEnforceFeeAccess ../canRecordPayments ../isSuperuser)}}
-                <li>
-                  <button type="button" class="dropdown-item btn-set-deadline" data-ledger-id="{{this._id}}"
-                    data-student-name="{{this.studentName}}" data-course-name="{{this.courseName}}"
+                <li role="none">
+                  <button type="button" role="menuitem" class="dropdown-item btn-set-deadline"
+                    data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                    data-course-name="{{this.courseName}}"
                     data-deadline="{{#if this.feeDeadline}}{{formatDate this.feeDeadline}}{{/if}}"
                     data-auto-deny="{{this.autoDenyOnDeadline}}">
-                    <i class="fa-regular fa-calendar me-2"></i>Set Deadline
+                    <i class="fa-regular fa-calendar zn-fin-menu-icon"></i>Set Deadline
                   </button>
                 </li>
                 {{#if (gt this.pendingAmount 0)}}
                 {{#if this.feeDeadline}}
-                <li>
-                  <button type="button" class="dropdown-item btn-send-reminder" data-ledger-id="{{this._id}}"
-                    data-student-name="{{this.studentName}}" data-course-name="{{this.courseName}}"
-                    data-deadline="{{formatDate this.feeDeadline}}">
-                    <i class="fa-solid fa-paper-plane me-2"></i>Send Reminder
+                <li role="none">
+                  <button type="button" role="menuitem" class="dropdown-item btn-send-reminder"
+                    data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                    data-course-name="{{this.courseName}}" data-deadline="{{formatDate this.feeDeadline}}">
+                    <i class="fa-solid fa-paper-plane zn-fin-menu-icon"></i>Send Reminder
                   </button>
                 </li>
                 {{/if}}
                 {{/if}}
                 {{/if}}
                 {{#if (or ../canEnforceFeeAccess ../isSuperuser)}}
-                <li>
-                  <hr class="dropdown-divider">
+                <li role="none">
+                  <hr class="dropdown-divider" role="separator">
                 </li>
                 {{#if this.feeAccessDenied}}
-                <li>
-                  <button type="button" class="dropdown-item text-success btn-restore-fee-access"
+                <li role="none">
+                  <button type="button" role="menuitem"
+                    class="dropdown-item zn-fin-action-restore btn-restore-fee-access"
                     data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
                     data-course-name="{{this.courseName}}">
-                    <i class="fa-solid fa-unlock me-2"></i>Restore Access
+                    <i class="fa-solid fa-unlock zn-fin-menu-icon"></i>Restore Access
                   </button>
                 </li>
                 {{else}}
-                <li>
-                  <button type="button" class="dropdown-item text-danger btn-deny-fee-access"
+                <li role="none">
+                  <button type="button" role="menuitem"
+                    class="dropdown-item zn-fin-action-danger btn-deny-fee-access"
                     data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
                     data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}">
-                    <i class="fa-solid fa-ban me-2"></i>Deny Access
+                    <i class="fa-solid fa-ban zn-fin-menu-icon"></i>Deny Access
                   </button>
                 </li>
                 {{/if}}
-                <li>
-                  <button type="button" class="dropdown-item text-danger btn-remove-from-course"
+                <li role="none">
+                  <button type="button" role="menuitem"
+                    class="dropdown-item zn-fin-action-danger btn-remove-from-course"
                     data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
                     data-course-name="{{this.courseName}}">
-                    <i class="fa-solid fa-user-minus me-2"></i>Remove from Course
+                    <i class="fa-solid fa-user-minus zn-fin-menu-icon"></i>Remove from Course
                   </button>
                 </li>
                 {{/if}}
@@ -778,84 +783,89 @@
                 History ({{this.paymentCount}})
               </button>
               {{#unless this.removedFromCourse}}
-              <div class="dropdown d-inline-block">
-                <button class="btn btn-sm zn-fin-btn-outline dropdown-toggle" type="button" data-bs-toggle="dropdown"
-                  data-boundary="window" aria-expanded="false">
+              <div class="dropdown zn-fin-manage-dropdown d-inline-block">
+                <button class="btn btn-sm zn-fin-btn-outline dropdown-toggle zn-fin-manage-btn" type="button"
+                  data-bs-toggle="dropdown" data-boundary="window" aria-haspopup="menu" aria-expanded="false"
+                  aria-label="Manage {{this.studentName}}">
                   Manage
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end">
+                <ul class="dropdown-menu dropdown-menu-end zn-fin-manage-menu" role="menu">
                   {{#if (or ../canRecordPayments ../canManageCoursePricing ../canEnforceFeeAccess ../isSuperuser)}}
-                  <li>
-                    <button type="button" class="dropdown-item btn-edit-finance-student"
+                  <li role="none">
+                    <button type="button" role="menuitem" class="dropdown-item btn-edit-finance-student"
                       data-student-id="{{this.studentId}}" data-ledger-id="{{this._id}}">
-                      <i class="fa-regular fa-pen-to-square me-2"></i>Edit / Manage Student
+                      <i class="fa-regular fa-pen-to-square zn-fin-menu-icon"></i>Edit / Manage Student
                     </button>
                   </li>
                   {{/if}}
                   {{#if (or ../canRecordPayments ../canManageCoursePricing ../isSuperuser)}}
-                  <li>
-                    <button type="button" class="dropdown-item btn-enroll-existing-student"
+                  <li role="none">
+                    <button type="button" role="menuitem" class="dropdown-item btn-enroll-existing-student"
                       data-student-id="{{this.studentId}}" data-ledger-id="{{this._id}}">
-                      <i class="fa-solid fa-plus me-2"></i>Enroll in Course
+                      <i class="fa-solid fa-plus zn-fin-menu-icon"></i>Enroll in Course
                     </button>
                   </li>
                   {{/if}}
                   {{#if (or ../canManageCoursePricing ../canRecordPayments ../isSuperuser)}}
-                  <li>
-                    <button type="button" class="dropdown-item btn-adjust-discount" data-ledger-id="{{this._id}}"
-                      data-student-name="{{this.studentName}}" data-course-fee="{{this.courseFee}}"
-                      data-paid="{{this.paidAmount}}" data-discount="{{this.discount}}">
-                      <i class="fa-solid fa-percent me-2"></i>Adjust Discount
+                  <li role="none">
+                    <button type="button" role="menuitem" class="dropdown-item btn-adjust-discount"
+                      data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                      data-course-fee="{{this.courseFee}}" data-paid="{{this.paidAmount}}" data-discount="{{this.discount}}">
+                      <i class="fa-solid fa-percent zn-fin-menu-icon"></i>Adjust Discount
                     </button>
                   </li>
                   {{/if}}
                   {{#if (or ../canEnforceFeeAccess ../canRecordPayments ../isSuperuser)}}
-                  <li>
-                    <button type="button" class="dropdown-item btn-set-deadline" data-ledger-id="{{this._id}}"
-                      data-student-name="{{this.studentName}}" data-course-name="{{this.courseName}}"
+                  <li role="none">
+                    <button type="button" role="menuitem" class="dropdown-item btn-set-deadline"
+                      data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                      data-course-name="{{this.courseName}}"
                       data-deadline="{{#if this.feeDeadline}}{{formatDate this.feeDeadline}}{{/if}}"
                       data-auto-deny="{{this.autoDenyOnDeadline}}">
-                      <i class="fa-regular fa-calendar me-2"></i>Set Deadline
+                      <i class="fa-regular fa-calendar zn-fin-menu-icon"></i>Set Deadline
                     </button>
                   </li>
                   {{#if (gt this.pendingAmount 0)}}
                   {{#if this.feeDeadline}}
-                  <li>
-                    <button type="button" class="dropdown-item btn-send-reminder" data-ledger-id="{{this._id}}"
-                      data-student-name="{{this.studentName}}" data-course-name="{{this.courseName}}"
-                      data-deadline="{{formatDate this.feeDeadline}}">
-                      <i class="fa-solid fa-paper-plane me-2"></i>Send Reminder
+                  <li role="none">
+                    <button type="button" role="menuitem" class="dropdown-item btn-send-reminder"
+                      data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
+                      data-course-name="{{this.courseName}}" data-deadline="{{formatDate this.feeDeadline}}">
+                      <i class="fa-solid fa-paper-plane zn-fin-menu-icon"></i>Send Reminder
                     </button>
                   </li>
                   {{/if}}
                   {{/if}}
                   {{/if}}
                   {{#if (or ../canEnforceFeeAccess ../isSuperuser)}}
-                  <li>
-                    <hr class="dropdown-divider">
+                  <li role="none">
+                    <hr class="dropdown-divider" role="separator">
                   </li>
                   {{#if this.feeAccessDenied}}
-                  <li>
-                    <button type="button" class="dropdown-item text-success btn-restore-fee-access"
+                  <li role="none">
+                    <button type="button" role="menuitem"
+                      class="dropdown-item zn-fin-action-restore btn-restore-fee-access"
                       data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
                       data-course-name="{{this.courseName}}">
-                      <i class="fa-solid fa-unlock me-2"></i>Restore Access
+                      <i class="fa-solid fa-unlock zn-fin-menu-icon"></i>Restore Access
                     </button>
                   </li>
                   {{else}}
-                  <li>
-                    <button type="button" class="dropdown-item text-danger btn-deny-fee-access"
+                  <li role="none">
+                    <button type="button" role="menuitem"
+                      class="dropdown-item zn-fin-action-danger btn-deny-fee-access"
                       data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
                       data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}">
-                      <i class="fa-solid fa-ban me-2"></i>Deny Access
+                      <i class="fa-solid fa-ban zn-fin-menu-icon"></i>Deny Access
                     </button>
                   </li>
                   {{/if}}
-                  <li>
-                    <button type="button" class="dropdown-item text-danger btn-remove-from-course"
+                  <li role="none">
+                    <button type="button" role="menuitem"
+                      class="dropdown-item zn-fin-action-danger btn-remove-from-course"
                       data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
                       data-course-name="{{this.courseName}}">
-                      <i class="fa-solid fa-user-minus me-2"></i>Remove from Course
+                      <i class="fa-solid fa-user-minus zn-fin-menu-icon"></i>Remove from Course
                     </button>
                   </li>
                   {{/if}}
@@ -3041,5 +3051,124 @@
 
               syncBulkSelectionUi();
             }
+
+            // Accessible Manage dropdown menu controller (keyboard navigation, mutual exclusion, Escape/outside close)
+            var closeAllManageMenus = function (exceptDropdown, restoreFocus) {
+              document.querySelectorAll('.zn-fin-manage-dropdown').forEach(function (wrap) {
+                if (exceptDropdown && wrap === exceptDropdown) return;
+                var btn = wrap.querySelector('.zn-fin-manage-btn');
+                var menu = wrap.querySelector('.zn-fin-manage-menu');
+                var card = wrap.closest('.zn-fin-item-card');
+                var wasOpen = wrap.classList.contains('show') || (menu && menu.classList.contains('show'));
+                wrap.classList.remove('show');
+                if (menu) {
+                  menu.classList.remove('show');
+                  menu.style.position = '';
+                  menu.style.top = '';
+                  menu.style.left = '';
+                  menu.style.right = '';
+                  menu.style.bottom = '';
+                  menu.style.transform = '';
+                  menu.style.zIndex = '';
+                }
+                if (card) card.classList.remove('zn-dropdown-open');
+                if (btn) {
+                  btn.setAttribute('aria-expanded', 'false');
+                  if (restoreFocus && wasOpen) btn.focus();
+                }
+              });
+            };
+
+            var getManageItems = function (menu) {
+              return Array.prototype.slice.call(menu ? menu.querySelectorAll('[role="menuitem"]:not([disabled])') : []);
+            };
+
+            document.querySelectorAll('.zn-fin-manage-dropdown').forEach(function (wrap) {
+              var btn = wrap.querySelector('.zn-fin-manage-btn');
+              var menu = wrap.querySelector('.zn-fin-manage-menu');
+              if (!btn || !menu) return;
+
+              btn.addEventListener('click', function () {
+                closeAllManageMenus(wrap, false);
+              });
+
+              btn.addEventListener('keydown', function (e) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  var isOpen = wrap.classList.contains('show') || menu.classList.contains('show');
+                  if (!isOpen) {
+                    closeAllManageMenus(wrap, false);
+                    btn.click();
+                  }
+                  setTimeout(function () {
+                    var items = getManageItems(menu);
+                    if (!items.length) return;
+                    (e.key === 'ArrowUp' ? items[items.length - 1] : items[0]).focus();
+                  }, 15);
+                } else if (e.key === 'Escape') {
+                  closeAllManageMenus(null, true);
+                }
+              });
+
+              menu.addEventListener('keydown', function (e) {
+                var items = getManageItems(menu);
+                if (!items.length) return;
+                var idx = items.indexOf(document.activeElement);
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  items[(idx + 1 + items.length) % items.length].focus();
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  items[(idx - 1 + items.length) % items.length].focus();
+                } else if (e.key === 'Home') {
+                  e.preventDefault();
+                  items[0].focus();
+                } else if (e.key === 'End') {
+                  e.preventDefault();
+                  items[items.length - 1].focus();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  closeAllManageMenus(null, true);
+                } else if (e.key === 'Enter' || e.key === ' ') {
+                  var activeItem = document.activeElement;
+                  if (activeItem && activeItem.matches('[role="menuitem"]')) {
+                    e.preventDefault();
+                    closeAllManageMenus(null, false);
+                    activeItem.click();
+                  }
+                } else if (e.key === 'Tab') {
+                  closeAllManageMenus(null, false);
+                }
+              });
+
+              menu.querySelectorAll('[role="menuitem"]').forEach(function (item) {
+                item.addEventListener('click', function () {
+                  closeAllManageMenus(null, false);
+                });
+              });
+            });
+
+            document.addEventListener('click', function (e) {
+              if (!e.target.closest('.zn-fin-manage-dropdown')) {
+                closeAllManageMenus(null, false);
+              }
+            });
+
+            document.addEventListener('keydown', function (e) {
+              if (e.key === 'Escape') {
+                closeAllManageMenus(null, true);
+              }
+            });
+
+            var tableScrollWrap = document.getElementById('studentsTableView');
+            if (tableScrollWrap) {
+              tableScrollWrap.addEventListener('scroll', function () {
+                closeAllManageMenus(null, false);
+              }, { passive: true });
+            }
+            window.addEventListener('resize', function () {
+              closeAllManageMenus(null, false);
+            });
           });
   </script>

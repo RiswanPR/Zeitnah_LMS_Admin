@@ -711,6 +711,8 @@
       padding: 16px 20px;
       background: var(--surface-2);
       border-bottom: 1px solid var(--border);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -725,10 +727,20 @@
     .zn-fin-card-footer {
       padding: 14px 20px;
       border-top: 1px solid var(--border);
+      border-bottom-left-radius: 20px;
+      border-bottom-right-radius: 20px;
       background: var(--surface-2);
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
+    }
+
+    .zn-fin-item-card:has(.dropdown.show),
+    .zn-fin-item-card.zn-dropdown-open {
+      overflow: visible !important;
+      z-index: 1065;
+      position: relative;
+      transform: none !important;
     }
 
     .zn-fin-modal-header {
@@ -884,26 +896,110 @@
       word-break: break-word;
     }
 
-    body.finance-panel .dropdown-menu {
+    .zn-fin-manage-dropdown {
+      position: relative;
+      display: inline-block;
+    }
+
+    .zn-fin-manage-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    body.finance-panel .dropdown-menu,
+    .zn-fin-manage-dropdown .dropdown-menu {
       background: var(--card-solid);
       border: 1px solid var(--border);
       border-radius: 12px;
       box-shadow: var(--shadow-md);
       padding: 6px;
-      z-index: 1055;
+      min-width: 215px;
+      width: max-content;
+      max-width: min(280px, 90vw);
+      z-index: 1070;
     }
 
-    body.finance-panel .dropdown-item {
+    body.finance-panel .dropdown-item,
+    .zn-fin-manage-dropdown .dropdown-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      white-space: nowrap;
       color: var(--text);
       border-radius: 8px;
       font-size: 13px;
       font-weight: 600;
       padding: 8px 12px;
+      transition: background-color 0.15s ease, color 0.15s ease;
     }
 
-    body.finance-panel .dropdown-item:hover {
-      background: rgba(159, 213, 178, 0.2);
-      color: var(--text);
+    .zn-fin-menu-icon {
+      width: 15px;
+      text-align: center;
+      flex-shrink: 0;
+      opacity: 0.88;
+    }
+
+    body.finance-panel .dropdown-item:hover,
+    body.finance-panel .dropdown-item:focus-visible,
+    .zn-fin-manage-dropdown .dropdown-item:hover,
+    .zn-fin-manage-dropdown .dropdown-item:focus-visible {
+      background: rgba(159, 213, 178, 0.24);
+      color: #12314c;
+      outline: none;
+      transform: none;
+    }
+
+    html[data-theme="dark"] body.finance-panel .dropdown-item:hover,
+    html[data-theme="dark"] body.finance-panel .dropdown-item:focus-visible,
+    html[data-theme="dark"] .zn-fin-manage-dropdown .dropdown-item:hover,
+    html[data-theme="dark"] .zn-fin-manage-dropdown .dropdown-item:focus-visible {
+      background: rgba(159, 213, 178, 0.18);
+      color: #ffffff;
+    }
+
+    body.finance-panel .dropdown-item.zn-fin-action-restore {
+      color: #166534 !important;
+    }
+
+    html[data-theme="dark"] body.finance-panel .dropdown-item.zn-fin-action-restore {
+      color: #9fd5b2 !important;
+    }
+
+    body.finance-panel .dropdown-item.zn-fin-action-restore:hover,
+    body.finance-panel .dropdown-item.zn-fin-action-restore:focus-visible {
+      background: rgba(159, 213, 178, 0.28);
+      color: #12314c !important;
+    }
+
+    html[data-theme="dark"] body.finance-panel .dropdown-item.zn-fin-action-restore:hover,
+    html[data-theme="dark"] body.finance-panel .dropdown-item.zn-fin-action-restore:focus-visible {
+      background: rgba(159, 213, 178, 0.22);
+      color: #ffffff !important;
+    }
+
+    body.finance-panel .dropdown-item.zn-fin-action-danger {
+      color: #b91c1c !important;
+    }
+
+    html[data-theme="dark"] body.finance-panel .dropdown-item.zn-fin-action-danger {
+      color: #fca5a5 !important;
+    }
+
+    body.finance-panel .dropdown-item.zn-fin-action-danger:hover,
+    body.finance-panel .dropdown-item.zn-fin-action-danger:focus-visible {
+      background: rgba(239, 68, 68, 0.14);
+      color: #991b1b !important;
+    }
+
+    html[data-theme="dark"] body.finance-panel .dropdown-item.zn-fin-action-danger:hover,
+    html[data-theme="dark"] body.finance-panel .dropdown-item.zn-fin-action-danger:focus-visible {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fee2e2 !important;
     }
 
     @media (max-width: 768px) {
@@ -2020,14 +2116,17 @@
             $btn.dropdown('toggle');
           });
 
-          window.jQuery(document).on('shown.bs.dropdown', '.table-responsive .dropdown', function () {
+          window.jQuery(document).on('shown.bs.dropdown', '.table-responsive .dropdown, .zn-fin-item-card .dropdown', function () {
             var wrap = this;
+            var card = wrap.closest('.zn-fin-item-card');
+            if (card) card.classList.add('zn-dropdown-open');
             var toggle = wrap.querySelector('[data-bs-toggle="dropdown"], [data-toggle="dropdown"]');
             var menu = wrap.querySelector('.dropdown-menu');
             if (!toggle || !menu) return;
+            toggle.setAttribute('aria-expanded', 'true');
             var rect = toggle.getBoundingClientRect();
-            var menuH = menu.offsetHeight || 220;
-            var menuW = menu.offsetWidth || 200;
+            var menuH = menu.offsetHeight || 240;
+            var menuW = Math.max(menu.offsetWidth || 0, 215);
             var topPos = (rect.bottom + menuH > window.innerHeight - 12 && rect.top - menuH > 12)
               ? rect.top - menuH - 4
               : rect.bottom + 4;
@@ -2038,10 +2137,14 @@
             menu.style.right = 'auto';
             menu.style.bottom = 'auto';
             menu.style.transform = 'none';
-            menu.style.zIndex = '1065';
+            menu.style.zIndex = '1075';
           });
 
-          window.jQuery(document).on('hidden.bs.dropdown', '.table-responsive .dropdown', function () {
+          window.jQuery(document).on('hidden.bs.dropdown', '.table-responsive .dropdown, .zn-fin-item-card .dropdown', function () {
+            var card = this.closest('.zn-fin-item-card');
+            if (card) card.classList.remove('zn-dropdown-open');
+            var toggle = this.querySelector('[data-bs-toggle="dropdown"], [data-toggle="dropdown"]');
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
             var menu = this.querySelector('.dropdown-menu');
             if (!menu) return;
             menu.style.position = '';

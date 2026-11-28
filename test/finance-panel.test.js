@@ -111,7 +111,7 @@ function matchesFilter(doc, query = {}) {
   return true;
 }
 
-function applyUpdate(doc, update, arrayFilters = []) {
+function applyUpdate(doc, update, arrayFilters = [], query = {}) {
   if (update.$set) {
     for (const [k, v] of Object.entries(update.$set)) {
       if (k.includes('.$[')) {
@@ -126,6 +126,19 @@ function applyUpdate(doc, update, arrayFilters = []) {
             });
             if (matchesElem) setDeepValue(elem, prop, v);
           });
+        }
+      } else if (k.includes('.$.')) {
+        const match = k.match(/^([^.]+)\.\$\.(.+)$/);
+        if (match && Array.isArray(doc[match[1]])) {
+          const [, arrKey, prop] = match;
+          const elemFilter = {};
+          for (const [qk, qv] of Object.entries(query || {})) {
+            if (qk.startsWith(`${arrKey}.`)) {
+              elemFilter[qk.slice(arrKey.length + 1)] = qv;
+            }
+          }
+          const targetElem = doc[arrKey].find((elem) => matchesFilter(elem, elemFilter));
+          if (targetElem) setDeepValue(targetElem, prop, v);
         }
       } else {
         setDeepValue(doc, k, v);
@@ -239,18 +252,18 @@ function createMockDb() {
             return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 };
           }
           if (!target) return { matchedCount: 0, modifiedCount: 0 };
-          applyUpdate(target, update, options.arrayFilters || []);
+          applyUpdate(target, update, options.arrayFilters || [], query);
           return { matchedCount: 1, modifiedCount: 1 };
         },
         async updateMany(query, update, options = {}) {
           const matched = list.filter((d) => matchesFilter(d, query));
-          matched.forEach((d) => applyUpdate(d, update, options.arrayFilters || []));
+          matched.forEach((d) => applyUpdate(d, update, options.arrayFilters || [], query));
           return { matchedCount: matched.length, modifiedCount: matched.length };
         },
         async findOneAndUpdate(query, update, options = {}) {
           const target = list.find((d) => matchesFilter(d, query));
           if (!target) return null;
-          applyUpdate(target, update, options.arrayFilters || []);
+          applyUpdate(target, update, options.arrayFilters || [], query);
           return { ...target };
         },
         async deleteOne(query) {
@@ -274,7 +287,7 @@ function createMockDb() {
             } else {
               const target = list.find((d) => matchesFilter(d, u.filter));
               if (target) {
-                applyUpdate(target, u.update);
+                applyUpdate(target, u.update, [], u.filter);
                 modifiedCount += 1;
               }
             }
@@ -2954,5 +2967,190 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
     assert(!/else\}\}\s*<button[^>]*btn-record-payment/.test(studentsView));
     const recOccurrences = studentsView.match(/\{\{#if \(gt this\.pendingAmount 0\)\}\}[\s\S]{0,120}btn-record-payment/g) || [];
     assert.strictEqual(recOccurrences.length, 2);
+
+    // Manage dropdown clipping, width & keyboard accessibility guards
+    assert(layoutView.includes('.zn-fin-manage-dropdown'));
+    assert(layoutView.includes('min-width: 215px'));
+    assert(layoutView.includes('width: max-content'));
+    assert(layoutView.includes('max-width: min(280px, 90vw)'));
+    assert(layoutView.includes('white-space: nowrap'));
+    assert(layoutView.includes('.zn-dropdown-open'));
+    assert(layoutView.includes('.zn-fin-action-danger'));
+    assert(studentsView.includes('aria-haspopup="menu"'));
+    assert(studentsView.includes('role="menu"'));
+    assert(studentsView.includes('role="menuitem"'));
+    assert(studentsView.includes('closeAllManageMenus'));
+  });
+
+  test('runAutoCutExpiredEnrollments processes new expiries beyond 200 historical cut records', async () => {
+    const courseId = new ObjectId();
+    const studentsCol = mockDb.collection(collection.STUDENTS_COLLECTION);
+    const ledgerCol = mockDb.collection(collection.STUDENT_FEES_COLLECTION);
+    const pastDate = new Date(Date.now() - 10 * 86400000);
+
+    for (let i = 0; i < 210; i++) {
+      const oldId = new ObjectId();
+      await studentsCol.insertOne({
+        _id: oldId,
+        Name: `Historical Expired ${i}`,
+        email: `hist${i}@zeitnah.test`,
+        End_Date: pastDate,
+        status: false,
+        course: [
+          {
+            courseId: courseId.toString(),
+            courseName: 'Batch A',
+            End_Date: pastDate,
+            feeAccessDenied: true,
+            accessStatus: 'denied_expired',
+          },
+        ],
+      });
+    }
+
+    const newlyExpiredId = new ObjectId();
+    await studentsCol.insertOne({
+      _id: newlyExpiredId,
+      Name: 'Newly Expired Student',
+      email: 'newexp@zeitnah.test',
+      End_Date: pastDate,
+      status: true,
+      course: [
+        {
+          courseId: courseId.toString(),
+          courseName: 'Batch A',
+          End_Date: pastDate,
+          feeAccessDenied: false,
+          accessStatus: 'active',
+        },
+      ],
+    });
+    await ledgerCol.insertOne({
+      _id: new ObjectId(),
+      studentId: newlyExpiredId,
+      courseId,
+      courseName: 'Batch A',
+      studentName: 'Newly Expired Student',
+      studentEmail: 'newexp@zeitnah.test',
+      courseFee: 1000,
+      discount: 0,
+      netFee: 1000,
+      paidAmount: 1000,
+      pendingAmount: 0,
+      status: 'paid',
+      feeAccessDenied: false,
+      accessStatus: 'active',
+      removedFromCourse: false,
+    });
+
+    const cutRes = await financeLedgerHelper.runAutoCutExpiredEnrollments({ limit: 50 });
+    assert.strictEqual(cutRes.deniedCount, 1);
+
+    const updatedStudent = await studentsCol.findOne({ _id: newlyExpiredId });
+    assert.strictEqual(updatedStudent.status, false);
+    assert.strictEqual(updatedStudent.course[0].accessStatus, 'denied_expired');
+    assert.strictEqual(updatedStudent.course[0].feeAccessDenied, true);
+  });
+
+  test('recordStudentPayment, updateStudentDiscount, bulkUpdateCourseStudentLedgers & syncStudentFeeLedgers auto-restore denied_pending_fee on both ledger and student enrollment', async () => {
+    const courseId = new ObjectId();
+    const coursesCol = mockDb.collection(collection.COURSE_COLLECTION);
+    const studentsCol = mockDb.collection(collection.STUDENTS_COLLECTION);
+    const ledgerCol = mockDb.collection(collection.STUDENT_FEES_COLLECTION);
+    await coursesCol.insertOne({ _id: courseId, name: 'Civil Design', price: 1000, currency: 'INR' });
+
+    const mkDeniedStudentAndLedger = async (emailSuffix, pending = 500, paid = 500, discount = 0) => {
+      const sId = new ObjectId();
+      const lId = new ObjectId();
+      await studentsCol.insertOne({
+        _id: sId,
+        Name: `Student ${emailSuffix}`,
+        email: `${emailSuffix}@zeitnah.test`,
+        Paid_Amount: paid,
+        course: [
+          {
+            courseId: courseId.toString(),
+            courseName: 'Civil Design',
+            feeAccessDenied: true,
+            accessStatus: 'denied_pending_fee',
+            feeAccessReason: 'Fee payment deadline expired',
+          },
+        ],
+      });
+      await ledgerCol.insertOne({
+        _id: lId,
+        studentId: sId,
+        courseId,
+        courseName: 'Civil Design',
+        studentName: `Student ${emailSuffix}`,
+        studentEmail: `${emailSuffix}@zeitnah.test`,
+        courseFee: 1000,
+        discount,
+        netFee: 1000 - discount,
+        paidAmount: paid,
+        pendingAmount: pending,
+        status: pending > 0 ? 'partial' : 'paid',
+        feeAccessDenied: true,
+        accessStatus: 'denied_pending_fee',
+        feeAccessReason: 'Fee payment deadline expired',
+        feeDeadline: new Date(Date.now() - 86400000),
+        autoDenyOnDeadline: true,
+        removedFromCourse: false,
+        payments: [],
+        accessHistory: [],
+        discountHistory: [],
+      });
+      return { sId, lId };
+    };
+
+    // 1. Final payment via recordStudentPayment
+    const p1 = await mkDeniedStudentAndLedger('pay');
+    const payRes = await financeLedgerHelper.recordStudentPayment(
+      p1.lId.toString(),
+      { amount: 500, method: 'upi', note: 'Cleared final installment' },
+      { _id: new ObjectId(), Name: 'Finance', Email: 'fin@zeitnah.test' }
+    );
+    assert.strictEqual(payRes.status, 'paid');
+    assert.strictEqual(payRes.accessRestored, true);
+    const p1Student = await studentsCol.findOne({ _id: p1.sId });
+    assert.strictEqual(p1Student.course[0].feeAccessDenied, false);
+    assert.strictEqual(p1Student.course[0].accessStatus, 'active');
+
+    // 2. Full-balance waiver via updateStudentDiscount
+    const p2 = await mkDeniedStudentAndLedger('disc');
+    const discRes = await financeLedgerHelper.updateStudentDiscount(
+      p2.lId.toString(),
+      { discount: 500, note: 'Waived remaining balance' },
+      { _id: new ObjectId(), Name: 'Finance', Email: 'fin@zeitnah.test' }
+    );
+    assert.strictEqual(discRes.status, 'paid');
+    assert.strictEqual(discRes.accessRestored, true);
+    const p2Student = await studentsCol.findOne({ _id: p2.sId });
+    assert.strictEqual(p2Student.course[0].feeAccessDenied, false);
+    assert.strictEqual(p2Student.course[0].accessStatus, 'active');
+
+    // 3. Bulk Set Paid Amount via bulkUpdateCourseStudentLedgers
+    const p3 = await mkDeniedStudentAndLedger('bulk');
+    const bulkRes = await financeLedgerHelper.bulkUpdateCourseStudentLedgers({
+      courseId: courseId.toString(),
+      ledgerIds: [p3.lId.toString()],
+      applyPaidAmount: true,
+      paidAmount: 1000,
+      method: 'bank_transfer',
+      note: 'Bulk settlement verified',
+      actor: { _id: new ObjectId(), Name: 'Finance', Email: 'fin@zeitnah.test' },
+    });
+    assert.strictEqual(bulkRes.updatedCount, 1);
+    assert.strictEqual(bulkRes.updated[0].accessRestored, true);
+    const p3Student = await studentsCol.findOne({ _id: p3.sId });
+    assert.strictEqual(p3Student.course[0].feeAccessDenied, false);
+    assert.strictEqual(p3Student.course[0].accessStatus, 'active');
+
+    // 4. syncStudentFeeLedgers also clears students.course.$ hold on reconciliation
+    const p4 = await mkDeniedStudentAndLedger('sync', 1000, 1000, 0);
+    await financeLedgerHelper.syncStudentFeeLedgers({ courseId: courseId.toString() });
+    const p4Student = await studentsCol.findOne({ _id: p4.sId });
+    assert.strictEqual(p4Student.course[0].feeAccessDenied, false);
+    assert.strictEqual(p4Student.course[0].accessStatus, 'active');
   });
 });

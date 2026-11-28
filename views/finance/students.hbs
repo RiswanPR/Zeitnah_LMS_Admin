@@ -11,13 +11,11 @@
           settle balances</p>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
-        <div class="zn-fin-view-toggle" role="group" aria-label="Display Layout Mode"
-          style="background:rgba(255,255,255,0.1);border-color:rgba(159,213,178,0.3);">
-          <button type="button" id="studentsTableBtn" class="zn-fin-view-btn active" style="color:#ffffff;"
-            title="Table View">
+        <div class="zn-fin-view-toggle" role="group" aria-label="Display Layout Mode">
+          <button type="button" id="studentsTableBtn" class="zn-fin-view-btn active" title="Table View">
             <i class="fa-solid fa-table-list"></i> <span>Table</span>
           </button>
-          <button type="button" id="studentsGridBtn" class="zn-fin-view-btn" style="color:#ffffff;" title="Card View">
+          <button type="button" id="studentsGridBtn" class="zn-fin-view-btn" title="Card View">
             <i class="fa-solid fa-table-cells-large"></i> <span>Cards</span>
           </button>
         </div>
@@ -33,13 +31,11 @@
         {{/if}}
         <div class="btn-group" role="group" aria-label="Ledger View Mode">
           <a href="/finance/students?viewMode=course&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
-            class="btn btn-sm {{#if isCourseView}}zn-fin-btn-primary{{else}}zn-fin-btn-outline{{/if}}" {{#unless
-            isCourseView}}style="color:#ffffff !important;border-color:rgba(159,213,178,0.45) !important;" {{/unless}}>
+            class="btn btn-sm {{#if isCourseView}}zn-fin-btn-primary{{else}}zn-fin-btn-outline{{/if}}">
             <i class="fa-solid fa-book-open me-1"></i> Course-Wise
           </a>
           <a href="/finance/students?viewMode=all&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
-            class="btn btn-sm {{#if isAllView}}zn-fin-btn-primary{{else}}zn-fin-btn-outline{{/if}}" {{#unless
-            isAllView}}style="color:#ffffff !important;border-color:rgba(159,213,178,0.45) !important;" {{/unless}}>
+            class="btn btn-sm {{#if isAllView}}zn-fin-btn-primary{{else}}zn-fin-btn-outline{{/if}}">
             <i class="fa-solid fa-users me-1"></i> All Students
           </a>
         </div>
@@ -104,8 +100,7 @@
   </div>
 
   <!-- FILTERS -->
-  <form method="GET" action="/finance/students" class="card p-3 mb-4"
-    style="background:var(--surface);border:1px solid var(--border);border-radius:16px;">
+  <form method="GET" action="/finance/students" class="zn-fin-toolbar-card mb-4">
     <input type="hidden" name="viewMode" value="{{viewMode}}">
     <div class="row g-2 align-items-center">
       <div class="col-md-3">
@@ -129,7 +124,8 @@
           <option value="pending" {{#ifEquals filters.status 'pending' }}selected{{/ifEquals}}>Unpaid (Pending)</option>
           <option value="partial" {{#ifEquals filters.status 'partial' }}selected{{/ifEquals}}>Partial</option>
           <option value="paid" {{#ifEquals filters.status 'paid' }}selected{{/ifEquals}}>Paid</option>
-          <option value="no_courses" {{#ifEquals filters.status 'no_courses' }}selected{{/ifEquals}}>No Courses Enrolled</option>
+          <option value="no_courses" {{#ifEquals filters.status 'no_courses' }}selected{{/ifEquals}}>No Courses Enrolled
+          </option>
           <option value="removed" {{#ifEquals filters.status 'removed' }}selected{{/ifEquals}}>Removed from Course
           </option>
         </select>
@@ -162,7 +158,8 @@
               <small class="text-muted d-block">{{this.studentEmail}}</small>
               {{#if (or this.studentPhone this.username)}}
               <small class="text-muted d-block">
-                {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} · {{/if}}{{this.studentPhone}}
+                {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} ·
+                {{/if}}{{this.studentPhone}}
               </small>
               {{/if}}
             </div>
@@ -269,7 +266,8 @@
             <small class="text-muted d-block">{{this.studentEmail}}</small>
             {{#if (or this.studentPhone this.username)}}
             <small class="text-muted d-block">
-              {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} · {{/if}}{{this.studentPhone}}
+              {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} ·
+              {{/if}}{{this.studentPhone}}
             </small>
             {{/if}}
             {{#unless this.accountActive}}
@@ -337,9 +335,9 @@
                 <i class="fa-solid fa-check-double me-1"></i> All Fees Paid
               </button>
               {{else}}
-                {{#if (gt this.coursesCount 0)}}
-                <span class="badge zn-fin-badge-paid align-self-center">All Paid</span>
-                {{/if}}
+              {{#if (gt this.coursesCount 0)}}
+              <span class="badge zn-fin-badge-paid align-self-center">All Paid</span>
+              {{/if}}
               {{/if}}
               {{/if}}
             </div>
@@ -370,7 +368,8 @@
               <small class="text-muted d-block">{{this.studentEmail}}</small>
               {{#if (or this.studentPhone this.username)}}
               <small class="text-muted d-block">
-                {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} · {{/if}}{{this.studentPhone}}
+                {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} ·
+                {{/if}}{{this.studentPhone}}
               </small>
               {{/if}}
               <span class="badge zn-fin-cap-badge mt-1">{{this.courseName}}</span>
@@ -543,14 +542,17 @@
             <small class="text-muted d-block">{{this.studentEmail}}</small>
             {{#if (or this.studentPhone this.username)}}
             <small class="text-muted d-block">
-              {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} · {{/if}}{{this.studentPhone}}
+              {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} ·
+              {{/if}}{{this.studentPhone}}
             </small>
             {{/if}}
           </td>
           <td>
             <span class="d-block fw-semibold">{{this.courseName}}</span>
             {{#if (or this.enrollmentStartDate this.enrollmentEndDate)}}
-            <small class="text-muted">{{#if this.enrollmentStartDate}}{{formatDate this.enrollmentStartDate}}{{else}}—{{/if}} → {{#if this.enrollmentEndDate}}{{formatDate this.enrollmentEndDate}}{{else}}—{{/if}}</small>
+            <small class="text-muted">{{#if this.enrollmentStartDate}}{{formatDate
+              this.enrollmentStartDate}}{{else}}—{{/if}} → {{#if this.enrollmentEndDate}}{{formatDate
+              this.enrollmentEndDate}}{{else}}—{{/if}}</small>
             {{/if}}
           </td>
           <td>{{this.currency}} {{this.courseFee}}</td>
@@ -625,7 +627,7 @@
               {{#unless this.removedFromCourse}}
               <div class="dropdown d-inline-block">
                 <button class="btn btn-sm zn-fin-btn-outline dropdown-toggle" type="button" data-bs-toggle="dropdown"
-                  data-toggle="dropdown" aria-expanded="false">
+                  data-toggle="dropdown" data-boundary="window" aria-expanded="false">
                   Manage
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end">
@@ -1011,32 +1013,33 @@
             </div>
             <div class="col-md-4">
               <label for="addStudentDuration" class="form-label">Duration</label>
-              <input type="text" id="addStudentDuration" class="form-control" maxlength="60" placeholder="e.g. 6 Months">
+              <input type="text" id="addStudentDuration" class="form-control" maxlength="60"
+                placeholder="e.g. 6 Months">
             </div>
           </div>
 
-          <div class="p-3 rounded mt-3 mb-3"
-            style="background:rgba(18,49,76,0.06);border:1px solid rgba(18,49,76,0.16);">
+          <div class="zn-fin-fee-summary-box mt-3 mb-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
-              <strong style="color:#12314c;"><i class="fa-solid fa-calculator me-1" style="color:#9fd5b2;"></i>
+              <strong class="zn-fin-fee-title"><i class="fa-solid fa-calculator me-1" style="color:#9fd5b2;"></i>
                 Course Fee Breakdown</strong>
-              <small class="text-muted" id="addFeeValidationHint">0 &le; Discount &le; Course Fee &middot; 0 &le; Paid &le; Net Fee</small>
+              <small class="text-muted" id="addFeeValidationHint">0 &le; Discount &le; Course Fee &middot; 0 &le; Paid
+                &le; Net Fee</small>
             </div>
             <div class="row g-2 mb-3">
               <div class="col-4">
-                <div class="p-2 rounded bg-white" style="border:1px solid var(--border);">
+                <div class="zn-fin-fee-metric">
                   <small class="text-muted d-block">Course Fee</small>
-                  <strong id="addPreviewCourseFee" style="color:#12314c;">INR 0</strong>
+                  <strong id="addPreviewCourseFee">INR 0</strong>
                 </div>
               </div>
               <div class="col-4">
-                <div class="p-2 rounded bg-white" style="border:1px solid var(--border);">
+                <div class="zn-fin-fee-metric">
                   <small class="text-muted d-block">Net Payable Fee</small>
-                  <strong id="addPreviewNetFee" style="color:#12314c;">INR 0</strong>
+                  <strong id="addPreviewNetFee">INR 0</strong>
                 </div>
               </div>
               <div class="col-4">
-                <div class="p-2 rounded bg-white" style="border:1px solid var(--border);">
+                <div class="zn-fin-fee-metric">
                   <small class="text-muted d-block">Pending Balance</small>
                   <strong id="addPreviewPending" class="zn-fin-text-pending">INR 0</strong>
                 </div>

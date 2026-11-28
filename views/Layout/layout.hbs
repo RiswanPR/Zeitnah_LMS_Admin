@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Zeitnah Academy Admin Dashboard">
-  <meta name="theme-color" content="#0b1220" id="themeMeta">
+  <meta name="theme-color" content="#050e1a" id="themeMeta">
   <meta name="csrf-token" content="{{csrfToken}}">
 
   <title>Zeitnah Academy</title>
@@ -180,18 +180,18 @@
     }
 
     html[data-theme="dark"] {
-      --bg: #090d16;
-      --surface: rgba(15, 23, 42, 0.88);
-      --surface-2: rgba(22, 33, 56, 0.7);
-      --card: rgba(15, 23, 42, 0.85);
-      --card-solid: #0d1526;
+      --bg: #050c17;
+      --surface: rgba(9, 22, 38, 0.92);
+      --surface-2: rgba(13, 32, 54, 0.86);
+      --card: rgba(9, 22, 38, 0.94);
+      --card-solid: #091728;
       --bg-surface: var(--surface);
       --bg-surface-2: var(--surface-2);
 
       --text: #f8fafc;
-      --muted: #94a3b8;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-subtle: rgba(255, 255, 255, 0.04);
+      --muted: #9eb3c8;
+      --border: rgba(159, 213, 178, 0.14);
+      --border-subtle: rgba(159, 213, 178, 0.08);
 
       --brand: #9fd5b2;
       --brand-2: #70bf8e;
@@ -203,14 +203,14 @@
       --purple: #a78bfa;
       --blue: #60a5fa;
 
-      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-      --shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      --shadow-md: 0 14px 28px -4px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-      --shadow-lg: 0 24px 48px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      --shadow-glow: 0 0 28px rgba(52, 211, 153, 0.25);
-      --shadow-brand: rgba(52, 211, 153, 0.2);
+      --shadow-sm: 0 2px 6px 0 rgba(2, 8, 16, 0.55);
+      --shadow: 0 8px 22px -2px rgba(2, 8, 16, 0.6), inset 0 1px 0 rgba(159, 213, 178, 0.08);
+      --shadow-md: 0 16px 32px -4px rgba(2, 8, 16, 0.72), inset 0 1px 0 rgba(159, 213, 178, 0.1);
+      --shadow-lg: 0 26px 52px -8px rgba(2, 8, 16, 0.82), inset 0 1px 0 rgba(159, 213, 178, 0.12);
+      --shadow-glow: 0 0 28px rgba(52, 211, 153, 0.22);
+      --shadow-brand: rgba(52, 211, 153, 0.22);
 
-      --btn-primary-text: #090d16;
+      --btn-primary-text: #050c17;
 
       /* Chip / Badge colors (dark) */
       --chip-green-bg: rgba(52, 211, 153, 0.15);
@@ -227,9 +227,9 @@
       --chip-neutral-text: #e2e8f0;
 
       /* Component surfaces (dark) */
-      --preview-bg: rgba(22, 33, 56, 0.7);
-      --input-border: rgba(255, 255, 255, 0.12);
-      --progress-bg: rgba(30, 41, 59, 0.8);
+      --preview-bg: rgba(10, 25, 43, 0.88);
+      --input-border: rgba(159, 213, 178, 0.18);
+      --progress-bg: rgba(13, 33, 55, 0.88);
       --stat-gradient-text: #ffffff;
     }
 
@@ -254,20 +254,27 @@
     }
 
     html[data-theme="dark"] body.finance-panel {
-      --bg: #081826;
-      --surface: rgba(18, 49, 76, 0.92);
-      --surface-2: rgba(25, 66, 102, 0.9);
-      --card: rgba(18, 49, 76, 0.95);
-      --card-solid: #12314c;
+      --bg: #050e1a;
+      --surface: rgba(9, 25, 43, 0.94);
+      --surface-2: rgba(13, 35, 58, 0.92);
+      --card: rgba(9, 25, 43, 0.96);
+      --card-solid: #091a2d;
       --text: #ffffff;
-      --muted: rgba(255, 255, 255, 0.76);
-      --border: rgba(159, 213, 178, 0.24);
+      --muted: rgba(214, 232, 245, 0.76);
+      --border: rgba(159, 213, 178, 0.22);
+      --border-subtle: rgba(159, 213, 178, 0.11);
+      --input-border: rgba(159, 213, 178, 0.24);
+      --preview-bg: rgba(7, 21, 36, 0.9);
+      --progress-bg: rgba(13, 35, 58, 0.9);
       --brand: #9fd5b2;
       --brand-2: #7cc596;
       --brand-accent: #9fd5b2;
       --yellow: #f6ed4a;
       --green: #9fd5b2;
       --btn-primary-text: #12314c;
+      --shadow: 0 10px 26px -4px rgba(2, 8, 16, 0.62), inset 0 1px 0 rgba(159, 213, 178, 0.09);
+      --shadow-md: 0 18px 36px -6px rgba(2, 8, 16, 0.74), inset 0 1px 0 rgba(159, 213, 178, 0.12);
+      --shadow-glow: 0 0 24px rgba(159, 213, 178, 0.16);
     }
 
     .zn-fin-btn-primary {
@@ -378,6 +385,12 @@
       box-shadow: 0 16px 34px -10px rgba(18, 49, 76, 0.28), 0 0 22px rgba(159, 213, 178, 0.14);
     }
 
+    html[data-theme="dark"] .zn-fin-hero {
+      background: linear-gradient(135deg, #061322 0%, #0b2238 56%, #12314c 100%);
+      border-color: rgba(159, 213, 178, 0.28);
+      box-shadow: 0 18px 38px -10px rgba(2, 8, 16, 0.78), 0 0 24px rgba(159, 213, 178, 0.14);
+    }
+
     .zn-fin-hero::before {
       content: '';
       position: absolute;
@@ -420,6 +433,11 @@
     .zn-fin-hero .zn-fin-view-toggle {
       background: rgba(8, 24, 38, 0.36);
       border-color: rgba(159, 213, 178, 0.35);
+    }
+
+    html[data-theme="dark"] .zn-fin-hero .zn-fin-view-toggle {
+      background: rgba(5, 14, 26, 0.56);
+      border-color: rgba(159, 213, 178, 0.3);
     }
 
     .zn-fin-hero .zn-fin-view-btn {
@@ -598,9 +616,9 @@
     }
 
     html[data-theme="dark"] .zn-fin-stat-navy .zn-fin-stat-icon {
-      background: rgba(159, 213, 178, 0.14);
+      background: #061322;
       color: #9fd5b2;
-      border: 1px solid rgba(159, 213, 178, 0.35);
+      border: 1px solid rgba(159, 213, 178, 0.38);
     }
 
     .zn-fin-stat-mint .zn-fin-stat-icon {
@@ -717,6 +735,54 @@
       background: #12314c !important;
       color: #ffffff !important;
       border-bottom: 1px solid rgba(159, 213, 178, 0.25) !important;
+    }
+
+    html[data-theme="dark"] .zn-fin-modal-header {
+      background: linear-gradient(135deg, #061322 0%, #12314c 100%) !important;
+      border-bottom-color: rgba(159, 213, 178, 0.24) !important;
+    }
+
+    html[data-theme="dark"] body.finance-panel .modal-content {
+      background: #091a2d !important;
+      border-color: rgba(159, 213, 178, 0.24) !important;
+      box-shadow: 0 24px 48px rgba(2, 8, 16, 0.78);
+    }
+
+    html[data-theme="dark"] body.finance-panel .form-control,
+    html[data-theme="dark"] body.finance-panel .form-select,
+    html[data-theme="dark"] body.finance-panel textarea {
+      background: #061423;
+      border-color: rgba(159, 213, 178, 0.24);
+      color: #ffffff;
+    }
+
+    html[data-theme="dark"] body.finance-panel .form-control:focus,
+    html[data-theme="dark"] body.finance-panel .form-select:focus,
+    html[data-theme="dark"] body.finance-panel textarea:focus {
+      background: #07192b;
+      border-color: #9fd5b2;
+    }
+
+    html[data-theme="dark"] body.finance-panel .table-responsive {
+      background: #081728;
+      border-color: rgba(159, 213, 178, 0.22);
+    }
+
+    html[data-theme="dark"] body.finance-panel .table thead {
+      background: #0c2238;
+    }
+
+    html[data-theme="dark"] body.finance-panel .table th {
+      color: rgba(214, 232, 245, 0.86);
+      border-bottom-color: rgba(159, 213, 178, 0.2) !important;
+    }
+
+    html[data-theme="dark"] body.finance-panel .table td {
+      border-bottom-color: rgba(159, 213, 178, 0.12) !important;
+    }
+
+    html[data-theme="dark"] body.finance-panel .table tbody tr:hover td {
+      background-color: rgba(18, 49, 76, 0.45) !important;
     }
 
     .zn-fin-course-checklist {
@@ -930,9 +996,9 @@
 
     html[data-theme="dark"] body {
       background:
-        radial-gradient(ellipse 85% 55% at 50% -18%, rgba(52, 211, 153, 0.08), transparent 75%),
-        radial-gradient(ellipse 60% 45% at 100% 0%, rgba(99, 102, 241, 0.06), transparent 60%),
-        radial-gradient(ellipse 60% 45% at 0% 100%, rgba(16, 185, 129, 0.04), transparent 60%),
+        radial-gradient(ellipse 85% 55% at 50% -18%, rgba(18, 49, 76, 0.45), transparent 75%),
+        radial-gradient(ellipse 60% 45% at 100% 0%, rgba(52, 211, 153, 0.06), transparent 60%),
+        radial-gradient(ellipse 60% 45% at 0% 100%, rgba(9, 22, 38, 0.7), transparent 60%),
         var(--bg);
       background-attachment: fixed;
     }
@@ -948,9 +1014,9 @@
 
     html[data-theme="dark"] body.finance-panel {
       background:
-        radial-gradient(ellipse 85% 55% at 50% -18%, rgba(159, 213, 178, 0.14), transparent 75%),
-        radial-gradient(ellipse 55% 40% at 100% 0%, rgba(246, 237, 74, 0.05), transparent 60%),
-        radial-gradient(ellipse 60% 45% at 0% 100%, rgba(18, 49, 76, 0.35), transparent 60%),
+        radial-gradient(ellipse 85% 55% at 50% -18%, rgba(18, 49, 76, 0.56), transparent 75%),
+        radial-gradient(ellipse 55% 40% at 100% 0%, rgba(159, 213, 178, 0.08), transparent 60%),
+        radial-gradient(ellipse 60% 45% at 0% 100%, rgba(11, 30, 48, 0.72), transparent 60%),
         var(--bg);
       background-attachment: fixed;
     }
@@ -1790,7 +1856,7 @@
 
       window.addEventListener("DOMContentLoaded", () => {
         document.getElementById("themeMeta").content =
-          savedTheme === "dark" ? "#0b1220" : "#f6f8fb";
+          savedTheme === "dark" ? "#050e1a" : "#f6f8fb";
       });
     })();
 
@@ -1802,7 +1868,7 @@
       localStorage.setItem("zeitnah-theme", next);
 
       document.getElementById("themeMeta").content =
-        next === "dark" ? "#0b1220" : "#f6f8fb";
+        next === "dark" ? "#050e1a" : "#f6f8fb";
 
       const switcher = document.getElementById("themeSwitch");
       if (switcher) switcher.checked = next === "light";

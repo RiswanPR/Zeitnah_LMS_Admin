@@ -636,6 +636,102 @@ router.post(
   }
 );
 
+// POST /finance/courses/:courseId/students/bulk-update — Bulk Discount & Set Paid Amount for selected course ledgers
+router.post(
+  '/courses/:courseId/students/bulk-update',
+  verifyFinanceLogin,
+  requireCapability(['manage_course_pricing', 'record_payments']),
+  validateObjectIds(['courseId']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const body = req.body || {};
+      const wantsDiscount =
+        body.applyDiscount === true || body.applyDiscount === 'true' || body.applyDiscount === '1' || body.applyDiscount === 1;
+      const wantsPaidAmount =
+        body.applyPaidAmount === true || body.applyPaidAmount === 'true' || body.applyPaidAmount === '1' || body.applyPaidAmount === 1;
+
+      const isSuperuser = Boolean(res.locals.isSuperuser);
+      const canRecordPayments = Boolean(res.locals.canRecordPayments || isSuperuser);
+      const canManageDiscount = Boolean(res.locals.canManageCoursePricing || res.locals.canRecordPayments || isSuperuser);
+
+      if (wantsPaidAmount && !canRecordPayments) {
+        const permErr = new Error('Forbidden: record_payments capability is required to set paid amounts.');
+        permErr.statusCode = 403;
+        throw permErr;
+      }
+      if (wantsDiscount && !canManageDiscount) {
+        const permErr = new Error('Forbidden: manage_course_pricing or record_payments capability is required to adjust discounts.');
+        permErr.statusCode = 403;
+        throw permErr;
+      }
+
+      const result = await financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+        {
+          courseId: req.params.courseId,
+          ledgerIds: body.ledgerIds,
+          applyDiscount: wantsDiscount,
+          discount: body.discount,
+          applyPaidAmount: wantsPaidAmount,
+          paidAmount: body.paidAmount,
+          method: body.method,
+          reference: body.reference,
+          note: body.note,
+          reason: body.reason,
+        },
+        actor
+      );
+
+      await safeLogAudit(req, {
+        action: 'finance.students.bulk_billing_update',
+        entityType: 'course_fee_bulk',
+        entityId: result.courseId,
+        entityName: result.courseName,
+        message: `Bulk updated ${result.updatedCount} ledger(s) in "${result.courseName}" (${result.unchangedCount} unchanged, ${result.failedCount} failed)`,
+        metadata: {
+          courseId: result.courseId,
+          ledgerIds: body.ledgerIds,
+          applyDiscount: result.applyDiscount,
+          discount: result.discount,
+          applyPaidAmount: result.applyPaidAmount,
+          paidAmount: result.paidAmount,
+          method: result.method,
+          reference: result.reference,
+          note: result.note,
+          updatedCount: result.updatedCount,
+          unchangedCount: result.unchangedCount,
+          failedCount: result.failedCount,
+        },
+      });
+
+      const msg = `Updated ${result.updatedCount} student(s) in "${result.courseName}"${result.unchangedCount ? ` (${result.unchangedCount} unchanged)` : ''}${result.failedCount ? ` (${result.failedCount} skipped/failed)` : ''}.`;
+      if (isJson) {
+        return res.json({ success: true, data: result, message: msg });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
+    } catch (err) {
+      logger.error('Bulk Course Student Billing Update Error:', err.message);
+      const status = err.statusCode === 403 ? 403 : 400;
+      if (isJson) {
+        return res.status(status).json({
+          success: false,
+          message: err.message,
+          failed: Array.isArray(err.failed) ? err.failed : undefined,
+        });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Failed to execute bulk billing update.';
+      }
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
+    }
+  }
+);
+
 // POST /finance/students/:ledgerId/pay — Atomic Payment Recording
 router.post(
   '/students/:ledgerId/pay',

@@ -2943,6 +2943,353 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '', reason = '
   });
 };
 
+const BULK_BILLING_MAX_LEDGERS = 250;
+
+/**
+ * Bulk update discount and/or target paid amount for multiple selected student ledgers
+ * within a single course cleanly, recording delta payment/adjustment entries and
+ * reconciling STUDENTS_COLLECTION.Paid_Amount atomically where transactions are supported.
+ */
+const bulkUpdateCourseStudentLedgers = async (
+  {
+    courseId,
+    ledgerIds = [],
+    applyDiscount = false,
+    discount,
+    applyPaidAmount = false,
+    paidAmount,
+    method = 'cash',
+    reference = '',
+    note = '',
+    reason = '',
+  } = {},
+  actor = null
+) => {
+  if (!ObjectId.isValid(courseId)) {
+    throw new Error('Invalid course identifier.');
+  }
+
+  const shouldApplyDiscount =
+    applyDiscount === true || applyDiscount === 'true' || applyDiscount === '1' || applyDiscount === 1;
+  const shouldApplyPaidAmount =
+    applyPaidAmount === true || applyPaidAmount === 'true' || applyPaidAmount === '1' || applyPaidAmount === 1;
+
+  if (!shouldApplyDiscount && !shouldApplyPaidAmount) {
+    throw new Error('Select at least one bulk action: Apply Discount or Set Paid Amount.');
+  }
+
+  let rawIds = ledgerIds;
+  if (typeof rawIds === 'string') {
+    const trimmed = rawIds.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        rawIds = JSON.parse(trimmed);
+      } catch (e) {
+        rawIds = trimmed.split(',').map((v) => v.trim()).filter(Boolean);
+      }
+    } else {
+      rawIds = trimmed.split(',').map((v) => v.trim()).filter(Boolean);
+    }
+  }
+
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    throw new Error('Select at least one student ledger in this course.');
+  }
+
+  const uniqueIdStrings = [];
+  const seenIds = new Set();
+  for (const item of rawIds) {
+    const str = String(item || '').trim();
+    if (!ObjectId.isValid(str)) {
+      throw new Error('One or more selected ledger identifiers are invalid.');
+    }
+    if (!seenIds.has(str)) {
+      seenIds.add(str);
+      uniqueIdStrings.push(str);
+    }
+  }
+
+  if (uniqueIdStrings.length > BULK_BILLING_MAX_LEDGERS) {
+    throw new Error(`Cannot bulk-update more than ${BULK_BILLING_MAX_LEDGERS} student ledgers at once.`);
+  }
+
+  let targetDiscountInput = 0;
+  if (shouldApplyDiscount) {
+    const rawDiscount = Number(discount);
+    targetDiscountInput = roundCurrency(rawDiscount);
+    if (discount === undefined || discount === null || String(discount).trim() === '' || !Number.isFinite(rawDiscount) || targetDiscountInput < 0) {
+      throw new Error('Discount must be a non-negative finite number.');
+    }
+  }
+
+  let targetPaidInput = 0;
+  let normalizedMethod = 'cash';
+  let cleanReference = '';
+  if (shouldApplyPaidAmount) {
+    const rawPaid = Number(paidAmount);
+    targetPaidInput = roundCurrency(rawPaid);
+    if (paidAmount === undefined || paidAmount === null || String(paidAmount).trim() === '' || !Number.isFinite(rawPaid) || targetPaidInput < 0) {
+      throw new Error('Paid amount must be a non-negative finite number.');
+    }
+    normalizedMethod = String(method || 'cash').trim().toLowerCase();
+    if (!ALLOWED_PAYMENT_METHODS.has(normalizedMethod)) {
+      throw new Error('Invalid payment method.');
+    }
+    cleanReference = String(reference || '').trim().slice(0, 100);
+  }
+
+  const cleanNote = requireMandatoryNote(
+    note || reason,
+    'A non-empty note or reason is required for bulk billing updates.',
+    300
+  );
+
+  const cId = new ObjectId(courseId);
+  const objectIds = uniqueIdStrings.map((id) => new ObjectId(id));
+  const database = db.get();
+  const coursesCol = database.collection(collection.COURSE_COLLECTION);
+  const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
+  const actorId = actor?._id ? String(actor._id) : null;
+  const actorName = String(actor?.name || actor?.Name || 'Finance');
+  const actorEmail = String(actor?.email || actor?.Email || '');
+  const now = new Date();
+
+  const courseDoc = await coursesCol.findOne(
+    { _id: cId },
+    { projection: { name: 1 } }
+  );
+  if (!courseDoc) {
+    throw new Error('Course not found.');
+  }
+
+  const outcome = await runWithOptionalTransaction(async (session) => {
+    const sessionOpt = session ? { session } : {};
+    const existingLedgers = await ledgerCol
+      .find({ _id: { $in: objectIds } }, sessionOpt)
+      .toArray();
+    const byId = new Map(existingLedgers.map((doc) => [String(doc._id), doc]));
+
+    const updated = [];
+    const skipped = [];
+    const failed = [];
+    const affectedStudentIds = new Set();
+
+    for (const idStr of uniqueIdStrings) {
+      const existing = byId.get(idStr);
+      if (!existing) {
+        failed.push({ ledgerId: idStr, studentId: '', studentName: 'Unknown', reason: 'Student fee ledger not found.' });
+        continue;
+      }
+      if (String(existing.courseId || '') !== cId.toString()) {
+        failed.push({
+          ledgerId: idStr,
+          studentId: existing.studentId ? String(existing.studentId) : '',
+          studentName: existing.studentName || 'Student',
+          reason: 'Selected ledger does not belong to this course.',
+        });
+        continue;
+      }
+      if (existing.removedFromCourse === true) {
+        failed.push({
+          ledgerId: idStr,
+          studentId: existing.studentId ? String(existing.studentId) : '',
+          studentName: existing.studentName || 'Student',
+          reason: 'Student was removed from this course.',
+        });
+        continue;
+      }
+
+      const courseFee = Math.max(0, roundCurrency(existing.courseFee || 0));
+      const currentDiscount = Math.max(0, roundCurrency(existing.discount || 0));
+      const currentPaid = Math.max(0, roundCurrency(existing.paidAmount || 0));
+
+      const nextDiscount = shouldApplyDiscount ? targetDiscountInput : currentDiscount;
+      if (nextDiscount > courseFee) {
+        failed.push({
+          ledgerId: idStr,
+          studentId: existing.studentId ? String(existing.studentId) : '',
+          studentName: existing.studentName || 'Student',
+          reason: `Discount (${nextDiscount}) cannot exceed course fee (${courseFee}).`,
+        });
+        continue;
+      }
+
+      const newNetFee = Math.max(0, roundCurrency(courseFee - nextDiscount));
+      const nextPaid = shouldApplyPaidAmount ? targetPaidInput : currentPaid;
+      if (nextPaid < 0) {
+        failed.push({
+          ledgerId: idStr,
+          studentId: existing.studentId ? String(existing.studentId) : '',
+          studentName: existing.studentName || 'Student',
+          reason: 'Paid amount cannot be negative.',
+        });
+        continue;
+      }
+      if (nextPaid > newNetFee) {
+        failed.push({
+          ledgerId: idStr,
+          studentId: existing.studentId ? String(existing.studentId) : '',
+          studentName: existing.studentName || 'Student',
+          reason: `Paid amount (${nextPaid}) exceeds updated net fee (${newNetFee}).`,
+        });
+        continue;
+      }
+
+      const discountChanged = nextDiscount !== currentDiscount;
+      const paidDelta = roundCurrency(nextPaid - currentPaid);
+      const paidChanged = shouldApplyPaidAmount && paidDelta !== 0;
+
+      if (!discountChanged && !paidChanged) {
+        skipped.push({
+          ledgerId: idStr,
+          studentId: existing.studentId ? String(existing.studentId) : '',
+          studentName: existing.studentName || 'Student',
+          reason: 'No change required (values already match).',
+        });
+        continue;
+      }
+
+      const newPendingAmount = Math.max(0, roundCurrency(newNetFee - nextPaid));
+      const nextStatus = computeFeeStatus(newNetFee, nextPaid, newPendingAmount);
+
+      const setFields = {
+        discount: nextDiscount,
+        netFee: newNetFee,
+        paidAmount: nextPaid,
+        pendingAmount: newPendingAmount,
+        status: nextStatus,
+        updatedAt: now,
+      };
+      const pushFields = {};
+
+      if (discountChanged) {
+        setFields.discountNote = cleanNote;
+        setFields.discountUpdatedBy = actorId;
+        pushFields.discountHistory = {
+          $each: [
+            {
+              previousDiscount: currentDiscount,
+              discount: nextDiscount,
+              netFee: newNetFee,
+              note: cleanNote,
+              updatedBy: actorId,
+              updatedByEmail: actorEmail,
+              updatedAt: now,
+              bulkUpdate: true,
+            },
+          ],
+          $slice: -25,
+        };
+      }
+
+      let paymentEntry = null;
+      if (paidChanged) {
+        const paymentNote =
+          paidDelta < 0
+            ? `[Paid Adjustment ${paidDelta}] ${cleanNote}`.slice(0, 300)
+            : cleanNote;
+        paymentEntry = {
+          _id: new ObjectId(),
+          amount: paidDelta,
+          method: normalizedMethod,
+          reference: cleanReference,
+          note: paymentNote,
+          adjustment: paidDelta < 0,
+          adjustmentType: paidDelta < 0 ? 'downward_set_paid_correction' : 'bulk_set_paid',
+          previousPaidAmount: currentPaid,
+          targetPaidAmount: nextPaid,
+          paidAt: now,
+          recordedBy: actorId,
+          recordedByName: actorName,
+          recordedByEmail: actorEmail,
+        };
+        setFields.lastPaymentAt = now;
+        setFields.lastPaymentNote = paymentNote;
+        pushFields.payments = paymentEntry;
+      }
+
+      const updateDoc = { $set: setFields };
+      if (Object.keys(pushFields).length > 0) {
+        updateDoc.$push = pushFields;
+      }
+
+      const updateRes = await ledgerCol.findOneAndUpdate(
+        {
+          _id: existing._id,
+          courseId: existing.courseId,
+          removedFromCourse: { $ne: true },
+          courseFee: existing.courseFee,
+          discount: existing.discount,
+          paidAmount: existing.paidAmount,
+        },
+        updateDoc,
+        { returnDocument: 'after', ...sessionOpt }
+      );
+      const saved = unwrapFindOneAndUpdateDoc(updateRes);
+      if (!saved) {
+        failed.push({
+          ledgerId: idStr,
+          studentId: existing.studentId ? String(existing.studentId) : '',
+          studentName: existing.studentName || 'Student',
+          reason: 'Fee ledger was modified concurrently. Please refresh and retry.',
+        });
+        continue;
+      }
+
+      if (paidChanged && saved.studentId && ObjectId.isValid(saved.studentId)) {
+        affectedStudentIds.add(String(saved.studentId));
+      }
+
+      updated.push({
+        ledgerId: idStr,
+        studentId: saved.studentId ? String(saved.studentId) : '',
+        studentName: saved.studentName || 'Student',
+        studentEmail: saved.studentEmail || '',
+        courseFee,
+        previousDiscount: currentDiscount,
+        discount: nextDiscount,
+        netFee: newNetFee,
+        previousPaidAmount: currentPaid,
+        paidAmount: nextPaid,
+        paidDelta: paidChanged ? paidDelta : 0,
+        pendingAmount: newPendingAmount,
+        status: nextStatus,
+        paymentId: paymentEntry ? String(paymentEntry._id) : null,
+      });
+    }
+
+    for (const sId of affectedStudentIds) {
+      await reconcileStudentPaidAmount(sId, sessionOpt);
+    }
+
+    if (updated.length === 0 && skipped.length === 0 && failed.length > 0) {
+      const firstErr = new Error(failed[0].reason || 'Bulk billing update failed.');
+      firstErr.failed = failed;
+      throw firstErr;
+    }
+
+    return {
+      courseId: cId.toString(),
+      courseName: courseDoc.name || 'Course',
+      applyDiscount: shouldApplyDiscount,
+      discount: shouldApplyDiscount ? targetDiscountInput : null,
+      applyPaidAmount: shouldApplyPaidAmount,
+      paidAmount: shouldApplyPaidAmount ? targetPaidInput : null,
+      method: shouldApplyPaidAmount ? normalizedMethod : null,
+      reference: shouldApplyPaidAmount ? cleanReference : '',
+      note: cleanNote,
+      updatedCount: updated.length,
+      unchangedCount: skipped.length,
+      failedCount: failed.length,
+      updated,
+      skipped,
+      failed,
+    };
+  });
+
+  return outcome;
+};
+
 /**
  * Deny or restore course access for a student based on pending fee ledger state.
  * Also syncs access metadata onto the student's embedded course enrollment record.
@@ -4441,6 +4788,7 @@ module.exports = {
   markLedgerPaidInFull,
   markStudentAllFeesPaid,
   updateStudentDiscount,
+  bulkUpdateCourseStudentLedgers,
   setCourseFeeAccess,
   canAccessCourseByFee,
   removeStudentFromCourseByLedger,

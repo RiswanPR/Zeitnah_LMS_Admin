@@ -424,6 +424,34 @@
   {{/if}}
   {{else}}
   {{#if ledgers.length}}
+  {{#if (and isCourseView selectedCourse (or canManageCoursePricing canRecordPayments isSuperuser))}}
+  <!-- COURSE-SCOPED BULK SELECTION ACTIONS BAR -->
+  <div id="bulkCourseActionsBar"
+    class="zn-fin-toolbar-card d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3"
+    data-course-id="{{selectedCourse._id}}">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <span class="badge zn-fin-cap-badge">
+        <i class="fa-solid fa-list-check me-1"></i>
+        <strong id="bulkSelectedCount">0</strong>&nbsp;selected
+      </span>
+      <span class="small text-muted">
+        Course: <strong style="color:var(--text);">{{selectedCourse.name}}</strong>
+      </span>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <button type="button" id="bulkSelectAllBtn" class="btn btn-sm zn-fin-btn-outline">
+        <i class="fa-regular fa-square-check me-1"></i> Select All Visible
+      </button>
+      <button type="button" id="bulkClearSelectionBtn" class="btn btn-sm zn-fin-btn-outline" disabled>
+        <i class="fa-solid fa-xmark me-1"></i> Clear
+      </button>
+      <button type="button" id="openBulkBillingBtn" class="btn btn-sm zn-fin-btn-yellow" disabled>
+        <i class="fa-solid fa-sliders me-1"></i> Bulk Discount &amp; Paid Amount
+      </button>
+    </div>
+  </div>
+  {{/if}}
+
   <!-- COURSE-WISE: CARD VIEW (Default) -->
   <div id="studentsCardView" class="mb-4">
     <div class="row g-3">
@@ -431,16 +459,24 @@
       <div class="col-xl-4 col-md-6">
         <div class="zn-fin-item-card">
           <div class="zn-fin-card-top">
-            <div>
-              <strong class="d-block fs-6">{{this.studentName}}</strong>
-              <small class="text-muted d-block">{{this.studentEmail}}</small>
-              {{#if (or this.studentPhone this.username)}}
-              <small class="text-muted d-block">
-                {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} ·
-                {{/if}}{{this.studentPhone}}
-              </small>
+            <div class="d-flex align-items-start gap-2">
+              {{#if (and ../isCourseView ../selectedCourse (or ../canManageCoursePricing ../canRecordPayments ../isSuperuser) (not this.removedFromCourse))}}
+              <div class="form-check mt-1 mb-0">
+                <input type="checkbox" class="form-check-input bulk-ledger-checkbox" value="{{this._id}}"
+                  data-student-name="{{this.studentName}}" aria-label="Select {{this.studentName}}">
+              </div>
               {{/if}}
-              <span class="badge zn-fin-cap-badge mt-1">{{this.courseName}}</span>
+              <div>
+                <strong class="d-block fs-6">{{this.studentName}}</strong>
+                <small class="text-muted d-block">{{this.studentEmail}}</small>
+                {{#if (or this.studentPhone this.username)}}
+                <small class="text-muted d-block">
+                  {{#if this.username}}@{{this.username}}{{/if}}{{#if (and this.username this.studentPhone)}} ·
+                  {{/if}}{{this.studentPhone}}
+                </small>
+                {{/if}}
+                <span class="badge zn-fin-cap-badge mt-1">{{this.courseName}}</span>
+              </div>
             </div>
             <div class="text-end">
               {{#if this.removedFromCourse}}
@@ -615,6 +651,12 @@
     <table class="table premium-table align-middle mb-0">
       <thead>
         <tr>
+          {{#if (and isCourseView selectedCourse (or canManageCoursePricing canRecordPayments isSuperuser))}}
+          <th style="width:40px;">
+            <input type="checkbox" id="bulkSelectAllTableCheckbox" class="form-check-input"
+              title="Select all visible students" aria-label="Select all visible students">
+          </th>
+          {{/if}}
           <th>Student</th>
           <th>Course</th>
           <th>Fee</th>
@@ -631,6 +673,16 @@
       <tbody>
         {{#each ledgers}}
         <tr>
+          {{#if (and ../isCourseView ../selectedCourse (or ../canManageCoursePricing ../canRecordPayments ../isSuperuser))}}
+          <td>
+            {{#unless this.removedFromCourse}}
+            <input type="checkbox" class="form-check-input bulk-ledger-checkbox" value="{{this._id}}"
+              data-student-name="{{this.studentName}}" aria-label="Select {{this.studentName}}">
+            {{else}}
+            <span class="text-muted small">&mdash;</span>
+            {{/unless}}
+          </td>
+          {{/if}}
           <td>
             <strong class="d-block">{{this.studentName}}</strong>
             <small class="text-muted d-block">{{this.studentEmail}}</small>
@@ -987,6 +1039,90 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body" id="studentCoursesBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- BULK COURSE DISCOUNT & PAID AMOUNT MODAL -->
+<div class="modal fade" id="bulkBillingModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+      <form id="bulkBillingForm">
+        <input type="hidden" id="bulkCourseIdInput" value="{{#if selectedCourse}}{{selectedCourse._id}}{{/if}}">
+        <div class="modal-header zn-fin-modal-header">
+          <h5 class="modal-title">
+            <i class="fa-solid fa-sliders me-2" style="color:#f6ed4a;"></i>
+            Bulk Discount &amp; Paid Amount
+          </h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-3" id="bulkBillingSelectionSummary"></p>
+
+          {{#if (or canManageCoursePricing canRecordPayments isSuperuser)}}
+          <div class="p-3 rounded mb-3" style="background:var(--surface-2);border:1px solid var(--border);">
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="bulkApplyDiscountToggle">
+              <label class="form-check-label fw-semibold" for="bulkApplyDiscountToggle">
+                Apply Discount
+              </label>
+            </div>
+            <div>
+              <label for="bulkDiscountInput" class="form-label small mb-1">
+                Discount Amount {{#if selectedCourse}}(Course Fee: {{selectedCourse.currency}} {{selectedCourse.price}}){{/if}}
+              </label>
+              <input type="number" step="0.01" min="0" id="bulkDiscountInput" class="form-control"
+                placeholder="Enter discount amount" disabled>
+            </div>
+          </div>
+          {{/if}}
+
+          {{#if (or canRecordPayments isSuperuser)}}
+          <div class="p-3 rounded mb-3" style="background:var(--surface-2);border:1px solid var(--border);">
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" id="bulkApplyPaidToggle">
+              <label class="form-check-label fw-semibold" for="bulkApplyPaidToggle">
+                Set Paid Amount
+              </label>
+            </div>
+            <div class="mb-2">
+              <label for="bulkPaidAmountInput" class="form-label small mb-1">Target Total Paid Amount</label>
+              <input type="number" step="0.01" min="0" id="bulkPaidAmountInput" class="form-control"
+                placeholder="Enter target paid amount" disabled>
+              <small class="text-muted d-block mt-1">
+                Records the difference between the current paid amount and this target total for each selected student.
+              </small>
+            </div>
+            <div class="row g-2">
+              <div class="col-6">
+                <label for="bulkPayMethodSelect" class="form-label small mb-1">Method</label>
+                <select id="bulkPayMethodSelect" class="form-select form-control" disabled>
+                  {{#each paymentMethods}}
+                  <option value="{{this}}">{{this}}</option>
+                  {{/each}}
+                </select>
+              </div>
+              <div class="col-6">
+                <label for="bulkPayReferenceInput" class="form-label small mb-1">Reference</label>
+                <input type="text" id="bulkPayReferenceInput" class="form-control" maxlength="100"
+                  placeholder="Receipt / UTR #" disabled>
+              </div>
+            </div>
+          </div>
+          {{/if}}
+
+          <div class="mb-2">
+            <label for="bulkBillingNoteInput" class="form-label">Reason / Note *</label>
+            <textarea id="bulkBillingNoteInput" class="form-control" rows="2" maxlength="300"
+              placeholder="Explain why this bulk discount or paid amount adjustment is being applied..."
+              required></textarea>
+          </div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid var(--border);">
+          <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="bulkBillingSubmitBtn" class="btn zn-fin-btn-yellow">Apply Bulk Update</button>
+        </div>
+      </form>
     </div>
   </div>
 </div>
@@ -2711,6 +2847,190 @@
                   'Student Updated'
                 );
               });
+            }
+
+            // Course-scoped multi-student selection + Bulk Discount & Paid Amount modal
+            var bulkBar = document.getElementById('bulkCourseActionsBar');
+            if (bulkBar) {
+              var selectedLedgerIds = new Set();
+              var bulkSelectedCourseId = String(
+                bulkBar.dataset.courseId || selectedCourseCtx?._id || ''
+              ).trim();
+              var bulkCountEl = document.getElementById('bulkSelectedCount');
+              var bulkClearBtn = document.getElementById('bulkClearSelectionBtn');
+              var bulkSelectAllBtn = document.getElementById('bulkSelectAllBtn');
+              var bulkSelectAllTableCb = document.getElementById('bulkSelectAllTableCheckbox');
+              var openBulkBillingBtn = document.getElementById('openBulkBillingBtn');
+              var bulkBillingModalEl = document.getElementById('bulkBillingModal');
+              var bulkBillingForm = document.getElementById('bulkBillingForm');
+              var bulkApplyDiscountToggle = document.getElementById('bulkApplyDiscountToggle');
+              var bulkDiscountInput = document.getElementById('bulkDiscountInput');
+              var bulkApplyPaidToggle = document.getElementById('bulkApplyPaidToggle');
+              var bulkPaidAmountInput = document.getElementById('bulkPaidAmountInput');
+              var bulkPayMethodSelect = document.getElementById('bulkPayMethodSelect');
+              var bulkPayReferenceInput = document.getElementById('bulkPayReferenceInput');
+
+              var getAllSelectableLedgerIds = function () {
+                var ids = new Set();
+                document.querySelectorAll('.bulk-ledger-checkbox').forEach(function (cb) {
+                  if (cb.value) ids.add(String(cb.value));
+                });
+                return Array.from(ids);
+              };
+
+              var syncBulkSelectionUi = function () {
+                var visibleIds = getAllSelectableLedgerIds();
+                document.querySelectorAll('.bulk-ledger-checkbox').forEach(function (cb) {
+                  cb.checked = selectedLedgerIds.has(String(cb.value));
+                });
+                var count = selectedLedgerIds.size;
+                if (bulkCountEl) bulkCountEl.textContent = String(count);
+                if (bulkClearBtn) bulkClearBtn.disabled = count === 0;
+                if (openBulkBillingBtn) openBulkBillingBtn.disabled = count === 0;
+                if (bulkSelectAllTableCb) {
+                  var selectedVisible = visibleIds.filter(function (id) {
+                    return selectedLedgerIds.has(id);
+                  }).length;
+                  bulkSelectAllTableCb.checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+                  bulkSelectAllTableCb.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
+                }
+              };
+
+              document.querySelectorAll('.bulk-ledger-checkbox').forEach(function (cb) {
+                cb.addEventListener('change', function () {
+                  var id = String(cb.value || '').trim();
+                  if (!id) return;
+                  if (cb.checked) selectedLedgerIds.add(id);
+                  else selectedLedgerIds.delete(id);
+                  syncBulkSelectionUi();
+                });
+              });
+
+              if (bulkSelectAllBtn) {
+                bulkSelectAllBtn.addEventListener('click', function () {
+                  getAllSelectableLedgerIds().forEach(function (id) {
+                    selectedLedgerIds.add(id);
+                  });
+                  syncBulkSelectionUi();
+                });
+              }
+
+              if (bulkClearBtn) {
+                bulkClearBtn.addEventListener('click', function () {
+                  selectedLedgerIds.clear();
+                  syncBulkSelectionUi();
+                });
+              }
+
+              if (bulkSelectAllTableCb) {
+                bulkSelectAllTableCb.addEventListener('change', function () {
+                  var shouldSelect = Boolean(bulkSelectAllTableCb.checked);
+                  getAllSelectableLedgerIds().forEach(function (id) {
+                    if (shouldSelect) selectedLedgerIds.add(id);
+                    else selectedLedgerIds.delete(id);
+                  });
+                  syncBulkSelectionUi();
+                });
+              }
+
+              var syncBulkFieldStates = function () {
+                if (bulkDiscountInput && bulkApplyDiscountToggle) {
+                  bulkDiscountInput.disabled = !bulkApplyDiscountToggle.checked;
+                  bulkDiscountInput.required = Boolean(bulkApplyDiscountToggle.checked);
+                }
+                if (bulkApplyPaidToggle) {
+                  var paidEnabled = Boolean(bulkApplyPaidToggle.checked);
+                  if (bulkPaidAmountInput) {
+                    bulkPaidAmountInput.disabled = !paidEnabled;
+                    bulkPaidAmountInput.required = paidEnabled;
+                  }
+                  if (bulkPayMethodSelect) bulkPayMethodSelect.disabled = !paidEnabled;
+                  if (bulkPayReferenceInput) bulkPayReferenceInput.disabled = !paidEnabled;
+                }
+              };
+
+              if (bulkApplyDiscountToggle) {
+                bulkApplyDiscountToggle.addEventListener('change', syncBulkFieldStates);
+              }
+              if (bulkApplyPaidToggle) {
+                bulkApplyPaidToggle.addEventListener('change', syncBulkFieldStates);
+              }
+
+              if (openBulkBillingBtn) {
+                openBulkBillingBtn.addEventListener('click', function () {
+                  if (selectedLedgerIds.size === 0) return;
+                  var summaryEl = document.getElementById('bulkBillingSelectionSummary');
+                  if (summaryEl) {
+                    summaryEl.textContent =
+                      selectedLedgerIds.size +
+                      ' student(s) selected in "' +
+                      String(selectedCourseCtx?.name || 'Selected Course') +
+                      '". Choose Discount and/or Set Paid Amount to apply.';
+                  }
+                  var courseIdHidden = document.getElementById('bulkCourseIdInput');
+                  if (courseIdHidden && !courseIdHidden.value) {
+                    courseIdHidden.value = bulkSelectedCourseId;
+                  }
+                  if (bulkApplyDiscountToggle) bulkApplyDiscountToggle.checked = false;
+                  if (bulkDiscountInput) bulkDiscountInput.value = '';
+                  if (bulkApplyPaidToggle) bulkApplyPaidToggle.checked = false;
+                  if (bulkPaidAmountInput) bulkPaidAmountInput.value = '';
+                  if (bulkPayReferenceInput) bulkPayReferenceInput.value = '';
+                  var noteEl = document.getElementById('bulkBillingNoteInput');
+                  if (noteEl) noteEl.value = '';
+                  syncBulkFieldStates();
+                  showModal(bulkBillingModalEl);
+                });
+              }
+
+              if (bulkBillingForm) {
+                bulkBillingForm.addEventListener('submit', function (e) {
+                  e.preventDefault();
+                  var targetCourseId = String(
+                    document.getElementById('bulkCourseIdInput')?.value || bulkSelectedCourseId || ''
+                  ).trim();
+                  if (!targetCourseId || selectedLedgerIds.size === 0) return;
+
+                  var applyDiscount = Boolean(bulkApplyDiscountToggle && bulkApplyDiscountToggle.checked);
+                  var applyPaidAmount = Boolean(bulkApplyPaidToggle && bulkApplyPaidToggle.checked);
+                  if (!applyDiscount && !applyPaidAmount) {
+                    Swal.fire({
+                      icon: 'warning',
+                      title: 'Action Required',
+                      text: 'Select Apply Discount and/or Set Paid Amount before submitting.'
+                    });
+                    return;
+                  }
+
+                  var noteVal = requireFieldNote(
+                    'bulkBillingNoteInput',
+                    'Please enter a non-empty reason/note for this bulk billing update.'
+                  );
+                  if (!noteVal) return;
+
+                  postFinanceJson(
+                    '/finance/courses/' + encodeURIComponent(targetCourseId) + '/students/bulk-update',
+                    {
+                      ledgerIds: Array.from(selectedLedgerIds),
+                      applyDiscount: applyDiscount,
+                      discount: applyDiscount ? bulkDiscountInput?.value : undefined,
+                      applyPaidAmount: applyPaidAmount,
+                      paidAmount: applyPaidAmount ? bulkPaidAmountInput?.value : undefined,
+                      method: applyPaidAmount ? (bulkPayMethodSelect?.value || 'cash') : undefined,
+                      reference: applyPaidAmount
+                        ? String(bulkPayReferenceInput?.value || '').trim()
+                        : undefined,
+                      note: noteVal
+                    },
+                    'Bulk Update Failed',
+                    'Unable to apply bulk billing changes.',
+                    'Network error while applying bulk billing update.',
+                    'Bulk Billing Updated'
+                  );
+                });
+              }
+
+              syncBulkSelectionUi();
             }
           });
   </script>

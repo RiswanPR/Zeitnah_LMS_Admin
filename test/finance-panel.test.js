@@ -2523,4 +2523,335 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
       await new Promise((resolve) => server.close(resolve));
     }
   });
+
+  test('bulkUpdateCourseStudentLedgers & POST /finance/courses/:courseId/students/bulk-update enforce validation, CSRF, capabilities, and accurate delta reconciliation', async () => {
+    const courseId = new ObjectId();
+    const otherCourseId = new ObjectId();
+    const s1Id = new ObjectId();
+    const s2Id = new ObjectId();
+    const s3Id = new ObjectId();
+    const l1Id = new ObjectId();
+    const l2Id = new ObjectId();
+    const l3Id = new ObjectId();
+    const lOtherCourseId = new ObjectId();
+    const lRemovedId = new ObjectId();
+
+    const coursesCol = mockDb.collection(collection.COURSE_COLLECTION);
+    const studentsCol = mockDb.collection(collection.STUDENTS_COLLECTION);
+    const ledgerCol = mockDb.collection(collection.STUDENT_FEES_COLLECTION);
+
+    for (const c of [
+      { _id: courseId, name: 'BIM Coordination Batch', Total_Fees: 1000, price: 1000, currency: 'INR' },
+      { _id: otherCourseId, name: 'Other Course', Total_Fees: 1000, price: 1000, currency: 'INR' },
+    ]) {
+      await coursesCol.insertOne(c);
+    }
+
+    for (const s of [
+      { _id: s1Id, Name: 'Aditi', email: 'aditi@zeitnah.test', Paid_Amount: 200 },
+      { _id: s2Id, Name: 'Bilal', email: 'bilal@zeitnah.test', Paid_Amount: 500 },
+      { _id: s3Id, Name: 'Charu', email: 'charu@zeitnah.test', Paid_Amount: 800 },
+    ]) {
+      await studentsCol.insertOne(s);
+    }
+
+    for (const l of [
+      {
+        _id: l1Id,
+        studentId: s1Id,
+        courseId,
+        studentName: 'Aditi',
+        studentEmail: 'aditi@zeitnah.test',
+        courseName: 'BIM Coordination Batch',
+        currency: 'INR',
+        courseFee: 1000,
+        discount: 0,
+        netFee: 1000,
+        paidAmount: 200,
+        pendingAmount: 800,
+        status: 'partial',
+        removedFromCourse: false,
+        payments: [],
+        discountHistory: [],
+      },
+      {
+        _id: l2Id,
+        studentId: s2Id,
+        courseId,
+        studentName: 'Bilal',
+        studentEmail: 'bilal@zeitnah.test',
+        courseName: 'BIM Coordination Batch',
+        currency: 'INR',
+        courseFee: 1000,
+        discount: 100,
+        netFee: 900,
+        paidAmount: 500,
+        pendingAmount: 400,
+        status: 'partial',
+        removedFromCourse: false,
+        payments: [],
+        discountHistory: [],
+      },
+      {
+        _id: l3Id,
+        studentId: s3Id,
+        courseId,
+        studentName: 'Charu',
+        studentEmail: 'charu@zeitnah.test',
+        courseName: 'BIM Coordination Batch',
+        currency: 'INR',
+        courseFee: 1000,
+        discount: 0,
+        netFee: 1000,
+        paidAmount: 800,
+        pendingAmount: 200,
+        status: 'partial',
+        removedFromCourse: false,
+        payments: [],
+        discountHistory: [],
+      },
+      {
+        _id: lOtherCourseId,
+        studentId: s1Id,
+        courseId: otherCourseId,
+        studentName: 'Aditi',
+        courseName: 'Other Course',
+        courseFee: 1000,
+        discount: 0,
+        netFee: 1000,
+        paidAmount: 0,
+        pendingAmount: 1000,
+        status: 'pending',
+        removedFromCourse: false,
+      },
+      {
+        _id: lRemovedId,
+        studentId: s2Id,
+        courseId,
+        studentName: 'Bilal',
+        courseName: 'BIM Coordination Batch',
+        courseFee: 1000,
+        discount: 0,
+        netFee: 1000,
+        paidAmount: 0,
+        pendingAmount: 1000,
+        status: 'pending',
+        removedFromCourse: true,
+      },
+    ]) {
+      await ledgerCol.insertOne(l);
+    }
+
+    const actor = { _id: new ObjectId(), Name: 'Finance Officer', Email: 'fin@zeitnah.test' };
+
+    // 1. Mandatory note & missing operation rejections
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+          { courseId: courseId.toString(), ledgerIds: [l1Id.toString()], applyDiscount: false, applyPaidAmount: false, note: 'Valid' },
+          actor
+        ),
+      /Select at least one bulk action/i
+    );
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+          { courseId: courseId.toString(), ledgerIds: [l1Id.toString()], applyDiscount: true, discount: 100, note: '   ' },
+          actor
+        ),
+      /note or reason is required/i
+    );
+
+    // 2. Rejects cross-course or removed ledgers when none succeed
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+          { courseId: courseId.toString(), ledgerIds: [lOtherCourseId.toString()], applyDiscount: true, discount: 100, note: 'Cross course check' },
+          actor
+        ),
+      /does not belong to this course/i
+    );
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+          { courseId: courseId.toString(), ledgerIds: [lRemovedId.toString()], applyDiscount: true, discount: 100, note: 'Removed check' },
+          actor
+        ),
+      /removed from this course/i
+    );
+
+    // 3. Bulk Discount Only on Aditi (l1)
+    const discOnlyRes = await financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+      {
+        courseId: courseId.toString(),
+        ledgerIds: [l1Id.toString()],
+        applyDiscount: true,
+        discount: 100,
+        note: 'Early-bird batch discount',
+      },
+      actor
+    );
+    assert.strictEqual(discOnlyRes.updatedCount, 1);
+    const l1AfterDisc = await ledgerCol.findOne({ _id: l1Id });
+    assert.strictEqual(l1AfterDisc.discount, 100);
+    assert.strictEqual(l1AfterDisc.netFee, 900);
+    assert.strictEqual(l1AfterDisc.pendingAmount, 700);
+    assert.strictEqual(l1AfterDisc.status, 'partial');
+
+    // 4. Bulk Set Paid Amount Only across Aditi (+300 increase), Bilal (no-change at 500), Charu (-300 downward adjustment)
+    const paidOnlyRes = await financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+      {
+        courseId: courseId.toString(),
+        ledgerIds: [l1Id.toString(), l2Id.toString(), l3Id.toString()],
+        applyPaidAmount: true,
+        paidAmount: 500,
+        method: 'upi',
+        reference: 'BULK-UPI-500',
+        note: 'Normalized batch installment target',
+      },
+      actor
+    );
+    assert.strictEqual(paidOnlyRes.updatedCount, 2);
+    assert.strictEqual(paidOnlyRes.unchangedCount, 1);
+    assert.strictEqual(paidOnlyRes.failedCount, 0);
+
+    const l1AfterPaid = await ledgerCol.findOne({ _id: l1Id });
+    assert.strictEqual(l1AfterPaid.paidAmount, 500);
+    assert.strictEqual(l1AfterPaid.pendingAmount, 400);
+    assert.strictEqual(l1AfterPaid.payments.length, 1);
+    assert.strictEqual(l1AfterPaid.payments[0].amount, 300);
+
+    const l2AfterPaid = await ledgerCol.findOne({ _id: l2Id });
+    assert.strictEqual(l2AfterPaid.payments.length, 0); // Unchanged student receives no redundant entry
+
+    const l3AfterPaid = await ledgerCol.findOne({ _id: l3Id });
+    assert.strictEqual(l3AfterPaid.paidAmount, 500);
+    assert.strictEqual(l3AfterPaid.pendingAmount, 500);
+    assert.strictEqual(l3AfterPaid.payments.length, 1);
+    assert.strictEqual(l3AfterPaid.payments[0].amount, -300);
+    assert.strictEqual(l3AfterPaid.payments[0].adjustment, true);
+
+    const s1Doc = await studentsCol.findOne({ _id: s1Id });
+    const s3Doc = await studentsCol.findOne({ _id: s3Id });
+    assert.strictEqual(s1Doc.Paid_Amount, 500);
+    assert.strictEqual(s3Doc.Paid_Amount, 500);
+
+    // 5. Combined Bulk Discount (400 => netFee 600) + Set Paid Amount (600 => paid in full), even when previous paid was 500, plus mixed invalid cross-course item
+    const combinedRes = await financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+      {
+        courseId: courseId.toString(),
+        ledgerIds: [l1Id.toString(), lOtherCourseId.toString()],
+        applyDiscount: true,
+        discount: 400,
+        applyPaidAmount: true,
+        paidAmount: 600,
+        method: 'bank_transfer',
+        reference: 'BULK-SETTLE-600',
+        note: 'Scholarship + final settlement',
+      },
+      actor
+    );
+    assert.strictEqual(combinedRes.updatedCount, 1);
+    assert.strictEqual(combinedRes.failedCount, 1);
+    const l1Settled = await ledgerCol.findOne({ _id: l1Id });
+    assert.strictEqual(l1Settled.discount, 400);
+    assert.strictEqual(l1Settled.netFee, 600);
+    assert.strictEqual(l1Settled.paidAmount, 600);
+    assert.strictEqual(l1Settled.pendingAmount, 0);
+    assert.strictEqual(l1Settled.status, 'paid');
+
+    // 6. Rejects paidAmount exceeding updated netFee (discount 500 => netFee 500, targetPaid 700 -> error)
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.bulkUpdateCourseStudentLedgers(
+          {
+            courseId: courseId.toString(),
+            ledgerIds: [l2Id.toString()],
+            applyDiscount: true,
+            discount: 500,
+            applyPaidAmount: true,
+            paidAmount: 700,
+            note: 'Invalid exceeds netFee',
+          },
+          actor
+        ),
+      /exceeds updated net fee/i
+    );
+
+    // 7. Route-level CSRF, capability, audit & HTML UI check
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: actor._id,
+      Name: 'Pricing Only',
+      Email: 'pricing@zeitnah.test',
+      role: 'finance_staff',
+      capabilities: ['manage_course_pricing'],
+      status: 'active',
+    });
+    const pricingOnlyApp = express();
+    pricingOnlyApp.use(express.json());
+    pricingOnlyApp.use((req, _res, next) => {
+      req.session = {
+        csrfToken: 'valid-csrf-token',
+        financeloggedIn: true,
+        finance: {
+          _id: actor._id,
+          Name: 'Pricing Only',
+          Email: 'pricing@zeitnah.test',
+          role: 'finance_staff',
+          capabilities: ['manage_course_pricing'],
+          status: 'active',
+        },
+      };
+      next();
+    });
+    pricingOnlyApp.use('/finance', financeRouter);
+
+    const server = await new Promise((resolve) => {
+      const s = pricingOnlyApp.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const noCsrf = await requestJson(server, 'POST', `/finance/courses/${courseId}/students/bulk-update`, {
+        body: { ledgerIds: [l2Id.toString()], applyDiscount: true, discount: 150, note: 'Test' },
+      });
+      assert.strictEqual(noCsrf.status, 403);
+
+      // Pricing-only role cannot set paid amount (403)
+      const noPayCap = await requestJson(server, 'POST', `/finance/courses/${courseId}/students/bulk-update`, {
+        headers: { 'X-CSRF-Token': 'valid-csrf-token' },
+        body: { ledgerIds: [l2Id.toString()], applyPaidAmount: true, paidAmount: 600, note: 'Needs record_payments' },
+      });
+      assert.strictEqual(noPayCap.status, 403);
+
+      // Pricing-only role CAN apply bulk discount with valid CSRF + note & audit log
+      const okDiscount = await requestJson(server, 'POST', `/finance/courses/${courseId}/students/bulk-update`, {
+        headers: { 'X-CSRF-Token': 'valid-csrf-token' },
+        body: { ledgerIds: [l2Id.toString()], applyDiscount: true, discount: 150, note: 'Route bulk discount' },
+      });
+      assert.strictEqual(okDiscount.status, 200);
+      assert.strictEqual(okDiscount.body.success, true);
+      assert.strictEqual(okDiscount.body.data.updatedCount, 1);
+
+      const bulkAudits = await mockDb.collection(collection.AUDIT_LOG_COLLECTION).find({
+        action: 'finance.students.bulk_billing_update',
+      }).toArray();
+      assert.strictEqual(bulkAudits.length, 1);
+      assert.strictEqual(bulkAudits[0].metadata.note, 'Route bulk discount');
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+
+    // 8. Verify students.hbs includes bulk selection controls & Zeitnah modal styling hooks
+    const fs = require('fs');
+    const path = require('path');
+    const studentsTemplate = fs.readFileSync(
+      path.join(__dirname, '../views/finance/students.hbs'),
+      'utf8'
+    );
+    assert(studentsTemplate.includes('id="bulkCourseActionsBar"'));
+    assert(studentsTemplate.includes('id="bulkSelectAllTableCheckbox"'));
+    assert(studentsTemplate.includes('bulk-ledger-checkbox'));
+    assert(studentsTemplate.includes('id="bulkBillingModal"'));
+    assert(studentsTemplate.includes('students/bulk-update'));
+  });
 });

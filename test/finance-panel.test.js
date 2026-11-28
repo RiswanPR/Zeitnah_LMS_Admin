@@ -8,6 +8,8 @@
  */
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { test, describe, before, after, beforeEach } = require('node:test');
 const http = require('http');
 const express = require('express');
@@ -20,6 +22,9 @@ const financeLedgerHelper = require('../Helpers/finance-ledger-helper');
 const studentHelper = require('../Helpers/student-helper');
 const emailService = require('../Helpers/email-service');
 const financeRouter = require('../routes/finance');
+const teacherRouter = require('../routes/teacher');
+const adminAuthRouter = require('../routes/admin-auth');
+const adminCurriculumRouter = require('../routes/admin-curriculum');
 const adminFinanceTeamRouter = require('../routes/admin-finance-team');
 
 function getDeepValue(obj, path) {
@@ -1772,6 +1777,146 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
       assert.strictEqual(auditEntry.metadata.totalPaidAcrossCourses, 2400);
     } finally {
       await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test('app.js mount precedence & ObjectId route guards prevent /:id/students from shadowing /finance/students', async () => {
+    const appSource = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+    const financeMountIdx = appSource.indexOf("app.use('/finance', financeRouter)");
+    const teacherMountIdx = appSource.indexOf("app.use('/teacher', teacherRouter)");
+    const rootAuthIdx = appSource.indexOf("app.use('/', adminAuthRouter)");
+    const rootCurriculumIdx = appSource.indexOf("app.use('/', adminCurriculumRouter)");
+
+    assert(financeMountIdx > -1, 'Expected app.js to mount financeRouter on /finance');
+    assert(teacherMountIdx > -1, 'Expected app.js to mount teacherRouter on /teacher');
+    assert(rootAuthIdx > -1, 'Expected app.js to mount adminAuthRouter on /');
+    assert(rootCurriculumIdx > -1, 'Expected app.js to mount adminCurriculumRouter on /');
+    assert(
+      financeMountIdx < rootAuthIdx && financeMountIdx < rootCurriculumIdx,
+      '/finance must be mounted before root "/" admin routers'
+    );
+    assert(
+      teacherMountIdx < rootAuthIdx && teacherMountIdx < rootCurriculumIdx,
+      '/teacher must be mounted before root "/" admin routers'
+    );
+
+    const finId = new ObjectId();
+    const superId = new ObjectId();
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: finId,
+      Name: 'Billing Officer',
+      Email: 'billing@zeitnah.test',
+      role: 'finance_admin',
+      status: 'active',
+      capabilities: ['record_payments', 'manage_course_pricing', 'view_finance_reports'],
+    });
+    await mockDb.collection(collection.ADMIN_COLLECTION).insertOne({
+      _id: superId,
+      Name: 'Super Admin',
+      Email: 'super@zeitnah.test',
+      role: 'superuser',
+      status: 'active',
+      capabilities: ['manage_all'],
+    });
+
+    // Replicate full app.js mount precedence with financeRouter, teacherRouter & root admin routers
+    const app = express();
+    app.use((req, res, next) => {
+      res.locals.csrfToken = 'valid-csrf-token';
+      res.render = (view, data = {}) => res.status(res.statusCode || 200).json({
+        renderedView: view,
+        viewMode: data.viewMode || null,
+        isAllView: Boolean(data.isAllView),
+        isCourseView: Boolean(data.isCourseView),
+      });
+
+      const role = req.headers['x-test-role'];
+      if (role === 'finance_admin') {
+        req.session = {
+          csrfToken: 'valid-csrf-token',
+          financeloggedIn: true,
+          finance: {
+            _id: finId,
+            Name: 'Billing Officer',
+            Email: 'billing@zeitnah.test',
+            role: 'finance_admin',
+            status: 'active',
+          },
+        };
+      } else if (role === 'superuser') {
+        req.session = {
+          csrfToken: 'valid-csrf-token',
+          adminloggedIn: true,
+          admin: {
+            _id: superId,
+            Name: 'Super Admin',
+            Email: 'super@zeitnah.test',
+            role: 'superuser',
+            status: 'active',
+          },
+        };
+      } else {
+        req.session = { csrfToken: 'valid-csrf-token' };
+      }
+      next();
+    });
+    app.use('/finance', financeRouter);
+    app.use('/teacher', teacherRouter);
+    app.use('/', adminAuthRouter);
+    app.use('/', adminCurriculumRouter);
+
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      for (const role of ['finance_admin', 'superuser']) {
+        const allRes = await requestJson(server, 'GET', '/finance/students?viewMode=all', {
+          headers: { 'x-test-role': role },
+        });
+        assert.strictEqual(allRes.status, 200, `${role} /finance/students?viewMode=all should return 200`);
+        assert.strictEqual(allRes.body.renderedView, 'finance/students');
+        assert.strictEqual(allRes.body.viewMode, 'all');
+        assert.strictEqual(allRes.body.isAllView, true);
+
+        const courseRes = await requestJson(server, 'GET', '/finance/students?viewMode=course', {
+          headers: { 'x-test-role': role },
+        });
+        assert.strictEqual(courseRes.status, 200, `${role} /finance/students?viewMode=course should return 200`);
+        assert.strictEqual(courseRes.body.renderedView, 'finance/students');
+        assert.strictEqual(courseRes.body.viewMode, 'course');
+        assert.strictEqual(courseRes.body.isCourseView, true);
+      }
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+
+    // Defense-in-depth check: adminCurriculumRouter alone must ignore non-ObjectId 2-segment paths like /finance/students
+    const curriculumOnlyApp = express();
+    curriculumOnlyApp.use((req, res, next) => {
+      req.session = {
+        adminloggedIn: true,
+        admin: { _id: superId, Email: 'super@zeitnah.test', role: 'superuser', status: 'active' },
+      };
+      next();
+    });
+    curriculumOnlyApp.use('/', adminCurriculumRouter);
+    curriculumOnlyApp.use((req, res) => res.status(404).json({ unmatched: true, path: req.path }));
+
+    const curServer = await new Promise((resolve) => {
+      const s = curriculumOnlyApp.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const shadowedStudents = await requestJson(curServer, 'GET', '/finance/students');
+      assert.strictEqual(shadowedStudents.status, 404);
+      assert.strictEqual(shadowedStudents.body.unmatched, true);
+
+      const shadowedChapters = await requestJson(curServer, 'GET', '/finance/chapters');
+      assert.strictEqual(shadowedChapters.status, 404);
+      assert.strictEqual(shadowedChapters.body.unmatched, true);
+    } finally {
+      await new Promise((resolve) => curServer.close(resolve));
     }
   });
 });

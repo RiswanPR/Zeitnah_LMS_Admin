@@ -626,6 +626,9 @@ app.use('/admin/community', adminCommunityRouter);
 app.use('/admin/catalogue', adminCatalogueRouter);
 app.use('/admin', adminGovernanceRouter);
 app.use((req, res, next) => (req.path.startsWith('/teacher') || req.path.startsWith('/finance') ? next() : injectAdminLocals()(req, res, next)));
+// Mount prefixed portals before root '/' admin routers so wildcard params like /:id/students cannot shadow /finance/* or /teacher/*
+app.use('/finance', financeRouter);
+app.use('/teacher', teacherRouter);
 app.use('/', adminAuthRouter);
 app.use('/', adminStudentsRouter);
 app.use('/', adminTeachersRouter);
@@ -633,8 +636,6 @@ app.use('/', adminFinanceTeamRouter);
 app.use('/', adminGamificationRouter);
 app.use('/', adminPlatformRouter);
 app.use('/', adminCurriculumRouter);
-app.use('/teacher', teacherRouter);
-app.use('/finance', financeRouter);
 
 // ======================================
 // ERROR HANDLING

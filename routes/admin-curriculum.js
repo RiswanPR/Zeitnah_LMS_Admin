@@ -1446,8 +1446,8 @@ router.post('/chapters/:chapterId/classes/update-order', verifyLogin, requireCap
   }
 });
 
-// Keep dynamic 2-segment /:id/* routes after all literal routes
-router.get('/:id/students', verifyLogin, requireCapability('manage_courses'), validateObjectIds(['id']), async (req, res) => {
+// Keep dynamic 2-segment /:id/* routes after all literal routes and restrict :id to 24-hex ObjectIds
+router.get('/:id([0-9a-fA-F]{24})/students', verifyLogin, requireCapability('manage_courses'), validateObjectIds(['id']), async (req, res) => {
   try {
     let courseId = req.params.id;
     const paginated = hasPaginationParams(req.query);
@@ -1470,7 +1470,7 @@ router.get('/:id/students', verifyLogin, requireCapability('manage_courses'), va
     res.redirect('/courses');
   }
 });
-router.get('/:id/chapters', verifyLogin, requireCapability('manage_courses'), validateObjectIds(['id']), async (req, res) => {
+router.get('/:id([0-9a-fA-F]{24})/chapters', verifyLogin, requireCapability('manage_courses'), validateObjectIds(['id']), async (req, res) => {
   try {
 
     let data = await courseHelpers.getCourseChapters(req.params.id);

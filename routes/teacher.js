@@ -743,8 +743,12 @@ router.get('/watch-class/:chapterCode/:classId', verifyTeacherLogin, validateObj
         courseId: course._id
       });
       if (!feeAccess.allowed) {
+        const denyMsg = feeAccess.reason || 'Access Denied — Course fee pending or enrollment expired.';
+        if (req.xhr || req.headers?.accept?.indexOf('json') > -1) {
+          return res.status(403).json({ success: false, message: denyMsg, accessStatus: feeAccess.accessStatus });
+        }
         return res.status(403).render('error', {
-          message: feeAccess.reason || 'Access Denied — Pending course fee.'
+          message: denyMsg
         });
       }
     }

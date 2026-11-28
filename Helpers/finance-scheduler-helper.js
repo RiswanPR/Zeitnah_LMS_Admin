@@ -36,6 +36,11 @@ const runFinanceDeadlineCycle = async ({
       skipped: false,
       reminders,
       autoDeny,
+      expiredEnrollments: {
+        deniedCount: autoDeny?.expiredEnrollmentDeniedCount || 0,
+        deniedLedgerIds: autoDeny?.expiredEnrollmentLedgerIds || [],
+        expiredStudentIds: autoDeny?.expiredStudentIds || [],
+      },
       processedAt: now,
     };
   } catch (err) {

@@ -521,7 +521,8 @@ router.post(
     const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
     try {
       const actor = res.locals.sessionFinance;
-      const result = await financeLedgerHelper.createOrEnrollFinanceStudent(req.body, actor);
+      const { Password, password, ...safePayload } = req.body || {};
+      const result = await financeLedgerHelper.createOrEnrollFinanceStudent(safePayload, actor);
 
       const courseSummaryLabel = result.enrolledCount > 1
         ? `${result.enrolledCount} courses (${result.courseName})`
@@ -555,6 +556,8 @@ router.post(
     paidAmount: result.paidAmount,
     pendingAmount: result.pendingAmount,
     totalPaidAcrossCourses: result.totalPaidAcrossCourses,
+    startDate: result.startDate,
+    endDate: result.endDate,
     note: result.note,
   },
 });
@@ -1005,7 +1008,7 @@ router.post(
         entityName: 'fee-deadline-check',
         message: cycleResult.skipped
           ? `Deadline check skipped (already running) (${executionNote})`
-          : `Deadline check complete: ${cycleResult.reminders?.sentCount || 0} reminder(s) sent, ${cycleResult.autoDeny?.deniedCount || 0} ledger(s) auto-denied (${executionNote})`,
+          : `Deadline check complete: ${cycleResult.reminders?.sentCount || 0} reminder(s) sent, ${cycleResult.autoDeny?.deniedCount || 0} deadline ledger(s) auto-denied, ${cycleResult.autoDeny?.expiredEnrollmentDeniedCount || 0} expired enrollment(s) auto-cut (${executionNote})`,
         metadata: {
           ...cycleResult,
           note: executionNote,
@@ -1014,7 +1017,7 @@ router.post(
 
       const msg = cycleResult.skipped
         ? 'Deadline check is already running.'
-        : `Checked deadlines: ${cycleResult.reminders?.sentCount || 0} reminder(s) dispatched, ${cycleResult.autoDeny?.deniedCount || 0} account(s) auto-denied.`;
+        : `Checked deadlines & expiry: ${cycleResult.reminders?.sentCount || 0} reminder(s) dispatched, ${cycleResult.autoDeny?.deniedCount || 0} overdue fee ledger(s) auto-denied, ${cycleResult.autoDeny?.expiredEnrollmentDeniedCount || 0} expired End Date enrollment(s) auto-cut.`;
 
       if (isJson) {
         return res.json({ success: true, data: cycleResult, message: msg });

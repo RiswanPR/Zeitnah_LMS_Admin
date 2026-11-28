@@ -1146,6 +1146,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         financeLedgerHelper.createOrEnrollFinanceStudent({
           Name: 'Bad Fee',
           email: 'bad@zeitnah.test',
+          Start_Date: '2026-01-01',
+          End_Date: '2027-12-31',
           courseId: courseAId.toString(),
           discount: 1200,
           note: 'Invalid discount test',
@@ -1158,6 +1160,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         financeLedgerHelper.createOrEnrollFinanceStudent({
           Name: 'Over Paid',
           email: 'bad2@zeitnah.test',
+          Start_Date: '2026-01-01',
+          End_Date: '2027-12-31',
           courseId: courseAId.toString(),
           discount: 200,
           paidAmount: 900,
@@ -1171,6 +1175,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         Name: 'Rohan Sharma',
         email: 'ROHAN@zeitnah.test',
         Phone_Number: '+91-9000011111',
+        Start_Date: '2026-01-01',
+        End_Date: '2027-12-31',
         courseId: courseAId.toString(),
         discount: 200,
         paidAmount: 300,
@@ -1194,6 +1200,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
       {
         Name: 'Rohan Sharma',
         email: 'rohan@zeitnah.test',
+        Start_Date: '2026-01-01',
+        End_Date: '2027-12-31',
         courseId: courseBId.toString(),
         discount: 0,
         paidAmount: 1500,
@@ -1212,6 +1220,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         financeLedgerHelper.createOrEnrollFinanceStudent({
           Name: 'Rohan Sharma',
           email: 'rohan@zeitnah.test',
+          Start_Date: '2026-01-01',
+          End_Date: '2027-12-31',
           courseId: courseAId.toString(),
           note: 'Duplicate enrollment check',
         }),
@@ -1361,6 +1371,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         Name: 'Kavya Nair',
         email: 'kavya@zeitnah.test',
         Phone_Number: '9123456780',
+        Start_Date: '2026-01-01',
+        End_Date: '2027-12-31',
         courseId: courseId.toString(),
         discount: 250,
         paidAmount: 1000,
@@ -1635,6 +1647,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
           {
             Name: 'Dup Course Check',
             email: 'dupcheck@zeitnah.test',
+            Start_Date: '2026-01-01',
+            End_Date: '2027-12-31',
             note: 'Multi-course validation check',
             courses: [
               { courseId: c1.toString(), discount: 0, paidAmount: 500 },
@@ -1653,6 +1667,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
           {
             Name: 'Invalid Per Course',
             email: 'invalidmulti@zeitnah.test',
+            Start_Date: '2026-01-01',
+            End_Date: '2027-12-31',
             note: 'Discount validation check',
             courses: [
               { courseId: c1.toString(), discount: 2500, paidAmount: 0 },
@@ -1670,6 +1686,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         Name: 'Aarav Mehta',
         email: 'aarav.multi@zeitnah.test',
         Phone_Number: '+91-9888877777',
+        Start_Date: '2026-01-01',
+        End_Date: '2027-12-31',
         courses: [
           { courseId: c1.toString(), discount: 200, paidAmount: 1800, method: 'upi', reference: 'UPI-M1', note: 'Paid Node' },
           { courseId: c2.toString(), discount: 500, paidAmount: 1000, method: 'card', reference: 'CRD-M2', note: 'Advance DevOps' },
@@ -1703,6 +1721,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
       {
         Name: 'Sanya Verma',
         email: 'sanya.alloc@zeitnah.test',
+        Start_Date: '2026-01-01',
+        End_Date: '2027-12-31',
         courseIds: [c1.toString(), c3.toString()],
         discount: 500,
         paidAmount: 2000,
@@ -1763,6 +1783,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
           Name: 'Vikram Joshi',
           email: 'vikram.route@zeitnah.test',
           Phone_Number: '9876543210',
+          Start_Date: '2026-01-01',
+          End_Date: '2027-12-31',
           courses: [
             { courseId: c1.toString(), discount: 100, paidAmount: 900, method: 'upi' },
             { courseId: c3.toString(), discount: 0, paidAmount: 1500, method: 'upi' },
@@ -2138,6 +2160,8 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         body: {
           Name: 'Tara Menon',
           email: 'tara.note@zeitnah.test',
+          Start_Date: '2026-01-01',
+          End_Date: '2027-12-31',
           courseId: course2Id.toString(),
           paidAmount: 0,
           note: '  Seat reserved under deferred plan  ',
@@ -2189,6 +2213,312 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
       assert(audits.some((a) => a.action === 'finance.payment.all_student_fees' && a.metadata?.note === 'Settled remaining balance'));
       assert(audits.some((a) => a.action === 'finance.deadline.check' && a.metadata?.note === 'Manual EOD compliance sweep'));
       assert(audits.some((a) => a.action === 'finance.student.add' && a.metadata?.note === 'Seat reserved under deferred plan'));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test('Add Student enforces mandatory Start_Date & End_Date, creates passwordless users, and auto-cuts access after End_Date', async () => {
+    const courseId = new ObjectId();
+    const classId = new ObjectId();
+    const adminId = new ObjectId();
+    const teacherId = new ObjectId();
+    const finId = new ObjectId();
+    const chapterCode = 'CHAP-EXP-01';
+
+    await mockDb.collection(collection.ADMIN_COLLECTION).insertOne({
+      _id: adminId,
+      Name: 'Super Admin',
+      Email: 'super@zeitnah.test',
+      role: 'superuser',
+      status: 'active',
+      capabilities: ['manage_all'],
+    });
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: finId,
+      Name: 'Enrollment Officer',
+      Email: 'enroll.officer@zeitnah.test',
+      role: 'finance_admin',
+      status: 'active',
+      capabilities: ['record_payments', 'manage_course_pricing', 'enforce_fee_access'],
+    });
+    await mockDb.collection(collection.TEACHER_COLLECTION).insertOne({
+      _id: teacherId,
+      Name: 'Instructor One',
+      Email: 'teacher@zeitnah.test',
+      status: 'active',
+      assignedCourses: [courseId.toString()],
+    });
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseId,
+      name: 'Pharmacovigilance Live',
+      Total_Fees: 4000,
+      price: 4000,
+      currency: 'INR',
+      duration: '3 Months',
+      chapters: [
+        {
+          uniqueCode: chapterCode,
+          title: 'Intro Module',
+          classes: [{ _id: classId, title: 'Session 1', videoKey: 'demo.mp4' }],
+        },
+      ],
+    });
+
+    // 1. Reject missing Start_Date / End_Date and End_Date < Start_Date
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.createOrEnrollFinanceStudent({
+          Name: 'No Dates Student',
+          email: 'nodates@zeitnah.test',
+          courseId: courseId.toString(),
+          note: 'Missing dates check',
+        }),
+      /provide both Start Date and End Date/i
+    );
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.createOrEnrollFinanceStudent({
+          Name: 'One Date Student',
+          email: 'onedate@zeitnah.test',
+          Start_Date: '2026-05-01',
+          courseId: courseId.toString(),
+          note: 'Missing end date check',
+        }),
+      /provide both Start Date and End Date/i
+    );
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.createOrEnrollFinanceStudent({
+          Name: 'Inverted Dates',
+          email: 'inverted@zeitnah.test',
+          Start_Date: '2026-06-15',
+          End_Date: '2026-06-01',
+          courseId: courseId.toString(),
+          note: 'Inverted dates check',
+        }),
+      /End date must be on or after start date/i
+    );
+
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.session = {
+        csrfToken: 'valid-csrf-token',
+        financeloggedIn: true,
+        finance: {
+          _id: finId,
+          Name: 'Enrollment Officer',
+          Email: 'enroll.officer@zeitnah.test',
+          role: 'finance_admin',
+          status: 'active',
+        },
+        adminloggedIn: true,
+        admin: {
+          _id: adminId,
+          Email: 'super@zeitnah.test',
+          role: 'superuser',
+          capabilities: ['manage_all'],
+          status: 'active',
+        },
+        teacherloggedIn: true,
+        teacher: {
+          _id: teacherId,
+          Email: 'teacher@zeitnah.test',
+          status: 'active',
+        },
+      };
+      next();
+    });
+    app.use('/finance', financeRouter);
+    app.use('/teacher', teacherRouter);
+    app.use('/', adminCurriculumRouter);
+
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    const headers = { Accept: 'application/json', 'X-CSRF-Token': 'valid-csrf-token' };
+    try {
+      // 2. HTTP validation rejects missing or inverted dates
+      const badDateHttp = await requestJson(server, 'POST', '/finance/students/add', {
+        headers,
+        body: {
+          Name: 'Missing Dates Http',
+          email: 'badhttp@zeitnah.test',
+          Start_Date: '2026-10-10',
+          End_Date: '2026-10-01',
+          courseId: courseId.toString(),
+          note: 'HTTP date test',
+        },
+      });
+      assert.strictEqual(badDateHttp.status, 400);
+
+      // 3. Passwordless creation even if caller passes Password/password field
+      const tomorrowStr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const createdRes = await requestJson(server, 'POST', '/finance/students/add', {
+        headers,
+        body: {
+          Name: 'Meera Nair',
+          email: 'meera.pwless@zeitnah.test',
+          Phone_Number: '9876543211',
+          Start_Date: todayStr,
+          End_Date: tomorrowStr,
+          Password: 'ShouldNotBeStored123',
+          courseId: courseId.toString(),
+          paidAmount: 4000,
+          method: 'upi',
+          note: 'Paid in full passwordless enrollment',
+        },
+      });
+      assert.strictEqual(createdRes.status, 200);
+      assert.strictEqual(createdRes.body.success, true);
+
+      const createdStudent = await mockDb.collection(collection.STUDENTS_COLLECTION).findOne({
+        _id: new ObjectId(createdRes.body.data.studentId),
+      });
+      assert.strictEqual(createdStudent.Password, undefined);
+      assert.strictEqual(createdStudent.password, undefined);
+      assert(createdStudent.Start_Date instanceof Date);
+      assert(createdStudent.End_Date instanceof Date);
+
+      // Access is allowed while End_Date is in future
+      const activeAccess = await financeLedgerHelper.canAccessCourseByFee({
+        studentId: createdStudent._id.toString(),
+        courseId: courseId.toString(),
+      });
+      assert.strictEqual(activeAccess.allowed, true);
+
+      // 4. Simulate End_Date passing -> expiry sweep, ledger/student evaluation, canAccessCourseByFee & /watch-class block access
+      const pastDate = new Date(Date.now() - 2 * 86400000);
+      await mockDb.collection(collection.STUDENTS_COLLECTION).updateOne(
+        { _id: createdStudent._id },
+        {
+          $set: {
+            End_Date: pastDate,
+            'course.$[elem].End_Date': pastDate,
+          },
+        },
+        { arrayFilters: [{ 'elem.courseId': courseId.toString() }] }
+      );
+      await mockDb.collection(collection.STUDENT_FEES_COLLECTION).updateOne(
+        { studentId: createdStudent._id, courseId },
+        { $set: { enrollmentEndDate: pastDate } }
+      );
+
+      // Live /watch-class blocks expired student on both admin and teacher routers & records auto_expired audit
+      const adminWatchDenied = await requestJson(
+        server,
+        'GET',
+        `/watch-class/${chapterCode}/${classId}?studentId=${createdStudent._id}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      assert.strictEqual(adminWatchDenied.status, 403);
+      assert.strictEqual(adminWatchDenied.body.accessStatus, 'denied_expired');
+      assert.match(adminWatchDenied.body.message, /expired/i);
+
+      const teacherWatchDenied = await requestJson(
+        server,
+        'GET',
+        `/teacher/watch-class/${chapterCode}/${classId}?studentId=${createdStudent._id}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      assert.strictEqual(teacherWatchDenied.status, 403);
+      assert.strictEqual(teacherWatchDenied.body.accessStatus, 'denied_expired');
+
+      // Ledger & student evaluation reflect denied_expired state
+      const ledgerView = await financeLedgerHelper.getStudentLedgers({
+        courseId: courseId.toString(),
+        search: 'meera.pwless@zeitnah.test',
+      });
+      assert.strictEqual(ledgerView.ledgers[0].feeAccessDenied, true);
+      assert.strictEqual(ledgerView.ledgers[0].accessStatus, 'denied_expired');
+      assert.strictEqual(ledgerView.ledgers[0].isEnrollmentExpired, true);
+
+      const summaryView = await financeLedgerHelper.getStudentsFeeSummary({
+        search: 'meera.pwless@zeitnah.test',
+      });
+      assert.strictEqual(summaryView.students[0].expiredCount, 1);
+      assert.strictEqual(summaryView.students[0].isExpired, true);
+
+      // Batch expiry sweep on a second expired paid student cuts access even with 0 pending balance
+      const s2Id = new ObjectId();
+      const l2Id = new ObjectId();
+      await mockDb.collection(collection.STUDENTS_COLLECTION).insertOne({
+        _id: s2Id,
+        Name: 'Expired Paid Learner',
+        email: 'expired.paid@zeitnah.test',
+        Start_Date: new Date(Date.now() - 30 * 86400000),
+        End_Date: pastDate,
+        status: true,
+        course: [
+          {
+            courseId: courseId.toString(),
+            courseName: 'Pharmacovigilance Live',
+            Start_Date: new Date(Date.now() - 30 * 86400000),
+            End_Date: pastDate,
+            feeAccessDenied: false,
+            accessStatus: 'active',
+          },
+        ],
+      });
+      await mockDb.collection(collection.STUDENT_FEES_COLLECTION).insertOne({
+        _id: l2Id,
+        studentId: s2Id,
+        courseId,
+        studentName: 'Expired Paid Learner',
+        studentEmail: 'expired.paid@zeitnah.test',
+        courseName: 'Pharmacovigilance Live',
+        currency: 'INR',
+        courseFee: 4000,
+        discount: 0,
+        netFee: 4000,
+        paidAmount: 4000,
+        pendingAmount: 0,
+        status: 'paid',
+        feeAccessDenied: false,
+        accessStatus: 'active',
+        removedFromCourse: false,
+        enrollmentEndDate: pastDate,
+        payments: [],
+      });
+
+      const sweepRes = await financeLedgerHelper.runAutoDenyExpiredDeadlines();
+      assert(sweepRes.expiredEnrollmentDeniedCount >= 1);
+      assert(sweepRes.expiredEnrollmentLedgerIds.includes(l2Id.toString()));
+
+      const l2After = await mockDb.collection(collection.STUDENT_FEES_COLLECTION).findOne({ _id: l2Id });
+      assert.strictEqual(l2After.feeAccessDenied, true);
+      assert.strictEqual(l2After.accessStatus, 'denied_expired');
+      assert.match(l2After.feeAccessReason, /expired/i);
+
+      const s2After = await mockDb.collection(collection.STUDENTS_COLLECTION).findOne({ _id: s2Id });
+      assert.strictEqual(s2After.status, false);
+
+      // Audit log captured finance.access.auto_expired
+      const expiryAudits = await mockDb.collection(collection.AUDIT_LOG_COLLECTION).find({
+        action: 'finance.access.auto_expired',
+      }).toArray();
+      assert(expiryAudits.length >= 2);
+
+      // Extending End_Date via updateFinanceStudentEnrollment restores denied_expired access
+      const nextYearStr = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+      await financeLedgerHelper.updateFinanceStudentEnrollment(
+        createdStudent._id.toString(),
+        {
+          Start_Date: todayStr,
+          End_Date: nextYearStr,
+          note: 'Renewed course validity for 1 year',
+        },
+        { _id: finId, Email: 'enroll.officer@zeitnah.test' }
+      );
+      const restoredAccess = await financeLedgerHelper.canAccessCourseByFee({
+        studentId: createdStudent._id.toString(),
+        courseId: courseId.toString(),
+      });
+      assert.strictEqual(restoredAccess.allowed, true);
+      assert.strictEqual(restoredAccess.accessStatus, 'active');
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

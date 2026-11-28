@@ -1,6 +1,5 @@
 'use strict';
 
-const bcrypt = require('bcrypt');
 const { ObjectId } = require('mongodb');
 const db = require('../config/connection');
 const collection = require('../config/collections');
@@ -13,8 +12,6 @@ const {
 const emailService = require('./email-service');
 const auditHelper = require('./audit-helper');
 const logger = require('./logger');
-
-const SALT_ROUNDS = 10;
 
 const ALLOWED_PAYMENT_METHODS = new Set([
   'cash',
@@ -498,6 +495,287 @@ const updateCoursePrice = async (courseId, data = {}, actor = null) => {
 };
 
 /**
+ * Atomically mark a single student-course ledger and embedded enrollment denied for expired End_Date,
+ * recording an audit log (`finance.access.auto_expired`). Shared by scheduled sweeps and live checks.
+ */
+const applyExpiredAccessCut = async ({
+  database = db.get(),
+  ledger = null,
+  student = null,
+  courseId = '',
+  courseName = '',
+  endDate = null,
+  now = new Date(),
+  reason = 'Enrollment end date expired',
+  sendEmail = false,
+} = {}) => {
+  const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
+  const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
+  const sIdObj = student?._id
+    ? (student._id instanceof ObjectId ? student._id : (ObjectId.isValid(student._id) ? new ObjectId(student._id) : null))
+    : (ledger?.studentId && ObjectId.isValid(ledger.studentId) ? new ObjectId(ledger.studentId) : null);
+  const cidStr = String(courseId || ledger?.courseId || '').trim();
+  const cIdObj = ObjectId.isValid(cidStr) ? new ObjectId(cidStr) : null;
+  let updatedLedger = ledger;
+  let cutApplied = false;
+  let notified = false;
+
+  const historyEntry = {
+    denied: true,
+    accessStatus: 'denied_expired',
+    reason,
+    updatedBy: null,
+    updatedByEmail: 'system:scheduler',
+    updatedAt: now,
+  };
+
+  if (ledger && ledger.removedFromCourse !== true) {
+    const alreadyCut = Boolean(ledger.feeAccessDenied === true && ledger.accessStatus === 'denied_expired');
+    if (!alreadyCut) {
+      const updateRes = await ledgerCol.findOneAndUpdate(
+        {
+          _id: ledger._id,
+          removedFromCourse: { $ne: true },
+          accessStatus: { $ne: 'denied_expired' },
+        },
+        {
+          $set: {
+            feeAccessDenied: true,
+            accessStatus: 'denied_expired',
+            feeAccessReason: reason,
+            lastAccessActionReason: reason,
+            enrollmentEndDate: endDate || ledger.enrollmentEndDate || null,
+            autoDeniedAt: now,
+            expiredAt: now,
+            feeAccessUpdatedAt: now,
+            feeAccessUpdatedBy: null,
+            feeAccessUpdatedByEmail: 'system:scheduler',
+            updatedAt: now,
+          },
+          $push: {
+            accessHistory: {
+              $each: [historyEntry],
+              $slice: -25,
+            },
+          },
+        },
+        { returnDocument: 'after' }
+      );
+      const after = unwrapFindOneAndUpdateDoc(updateRes);
+      if (after) {
+        updatedLedger = after;
+        cutApplied = true;
+      }
+    }
+  } else if (sIdObj && cIdObj) {
+    const existing = await ledgerCol.findOne({ studentId: sIdObj, courseId: cIdObj });
+    if (existing && existing.removedFromCourse !== true && existing.accessStatus !== 'denied_expired') {
+      return applyExpiredAccessCut({
+        database,
+        ledger: existing,
+        student,
+        courseId: cidStr,
+        courseName: courseName || existing.courseName,
+        endDate,
+        now,
+        reason,
+        sendEmail,
+      });
+    }
+  }
+
+  if (sIdObj && cidStr) {
+    const courseMatch = student?.course?.find((c) => String(c.courseId) === cidStr);
+    const enrollmentNeedsCut = Boolean(
+      courseMatch && (courseMatch.feeAccessDenied !== true || courseMatch.accessStatus !== 'denied_expired')
+    );
+
+    if (enrollmentNeedsCut && typeof studentsCol.updateOne === 'function') {
+      await studentsCol.updateOne(
+        { _id: sIdObj, 'course.courseId': cidStr },
+        {
+          $set: {
+            'course.$[elem].feeAccessDenied': true,
+            'course.$[elem].accessStatus': 'denied_expired',
+            'course.$[elem].feeAccessReason': reason,
+            'course.$[elem].feeAccessUpdatedAt': now,
+            updatedAt: now,
+          },
+        },
+        {
+          arrayFilters: [{ 'elem.courseId': cidStr }],
+        }
+      );
+      if (!ledger) {
+        cutApplied = true;
+      }
+    }
+  }
+
+  if (cutApplied) {
+    const resolvedName = String(
+      updatedLedger?.courseName || courseName || 'Course'
+    ).trim();
+    const resolvedEmail = String(
+      updatedLedger?.studentEmail || student?.email || student?.Email || updatedLedger?.studentName || student?.Name || 'Student'
+    ).trim();
+    try {
+      await auditHelper.logAction({
+        actor: { _id: null, Name: 'System Scheduler', Email: 'system:scheduler' },
+        action: 'finance.access.auto_expired',
+        entityType: updatedLedger?._id ? 'student_fee_ledger' : 'student',
+        entityId: updatedLedger?._id ? String(updatedLedger._id) : (sIdObj ? sIdObj.toString() : ''),
+        entityName: resolvedEmail,
+        message: `Auto-cut access on "${resolvedName}" after enrollment End_Date expired`,
+        metadata: {
+          studentId: sIdObj ? sIdObj.toString() : '',
+          courseId: cidStr,
+          endDate: endDate || null,
+          expiredAt: now,
+          reason,
+        },
+      });
+    } catch (auditErr) {
+      logger.warn('[FinanceExpiry] Audit log warning:', auditErr.message);
+    }
+
+    if (sendEmail && (updatedLedger?.studentEmail || student?.email)) {
+      try {
+        const mailRes = await emailService.sendFinanceNotificationEmail({
+          to: updatedLedger?.studentEmail || student?.email,
+          studentName: updatedLedger?.studentName || student?.Name || student?.name || 'Student',
+          courseName: resolvedName,
+          currency: updatedLedger?.currency || 'INR',
+          pendingAmount: roundCurrency(updatedLedger?.pendingAmount || 0),
+          feeDeadline: endDate || updatedLedger?.enrollmentEndDate || null,
+          noticeType: 'auto_denied',
+          reason,
+        });
+        notified = Boolean(mailRes?.dispatched);
+      } catch (mailErr) {
+        logger.warn('[FinanceExpiry] Notice dispatch warning:', mailErr.message);
+      }
+    }
+  }
+
+  return {
+    cutApplied,
+    notified,
+    ledger: updatedLedger,
+  };
+};
+
+/**
+ * Automatically cut/deny access for any active student or course enrollment whose End_Date has passed.
+ */
+const runAutoCutExpiredEnrollments = async ({
+  now = new Date(),
+  limit = 200,
+  studentId = null,
+  courseId = null,
+  sendEmail = false,
+} = {}) => {
+  const safeLimit = Math.min(500, Math.max(1, parseInt(limit, 10) || 200));
+  const database = db.get();
+  const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
+  const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
+
+  const validStudentId = studentId && ObjectId.isValid(studentId) ? new ObjectId(studentId) : null;
+  const validCourseId = courseId && ObjectId.isValid(courseId) ? String(courseId) : null;
+
+  const studentQuery = {
+    'account_Status.isDeleted': { $ne: true },
+    ...(validStudentId ? { _id: validStudentId } : {}),
+    $or: [
+      { End_Date: { $lt: now } },
+      { 'course.End_Date': { $lt: now } },
+    ],
+  };
+
+  const candidateStudents = await studentsCol
+    .find(studentQuery, {
+      projection: { Name: 1, name: 1, email: 1, Email: 1, End_Date: 1, status: 1, course: 1 },
+    })
+    .limit(safeLimit)
+    .toArray();
+
+  const studentIds = candidateStudents.map((s) => s._id).filter(Boolean);
+  const activeLedgers = studentIds.length
+    ? await ledgerCol
+      .find({
+        studentId: { $in: studentIds },
+        removedFromCourse: { $ne: true },
+        ...(validCourseId ? { courseId: new ObjectId(validCourseId) } : {}),
+      })
+      .toArray()
+    : [];
+
+  const ledgerByPair = new Map(
+    activeLedgers.map((l) => [`${String(l.studentId)}:${String(l.courseId)}`, l])
+  );
+
+  let deniedCount = 0;
+  let notifiedCount = 0;
+  const deniedLedgerIds = [];
+  const expiredStudentIds = [];
+
+  for (const student of candidateStudents) {
+    const sIdStr = String(student._id);
+    const enrollments = Array.isArray(student.course) ? student.course : [];
+    let anyActiveFutureCourse = false;
+    let studentHadExpiredCourse = false;
+
+    for (const enrollment of enrollments) {
+      const cidStr = String(enrollment?.courseId || '').trim();
+      if (!ObjectId.isValid(cidStr)) continue;
+      const effectiveEnd = enrollment.End_Date || student.End_Date || null;
+      if (isEnrollmentEndDateExpired(effectiveEnd, now)) {
+        studentHadExpiredCourse = true;
+        if (!validCourseId || validCourseId === cidStr) {
+          const ledger = ledgerByPair.get(`${sIdStr}:${cidStr}`) || null;
+          const res = await applyExpiredAccessCut({
+            database,
+            ledger,
+            student,
+            courseId: cidStr,
+            courseName: enrollment.courseName || 'Course',
+            endDate: effectiveEnd,
+            now,
+            reason: 'Enrollment end date expired',
+            sendEmail,
+          });
+          if (res.cutApplied) {
+            deniedCount += 1;
+            if (res.ledger?._id) deniedLedgerIds.push(String(res.ledger._id));
+            if (res.notified) notifiedCount += 1;
+          }
+        }
+      } else if (effectiveEnd) {
+        anyActiveFutureCourse = true;
+      }
+    }
+
+    const studentRootExpired = isEnrollmentEndDateExpired(student.End_Date, now);
+    if ((studentRootExpired || studentHadExpiredCourse) && !anyActiveFutureCourse && student.status !== false) {
+      await studentsCol.updateOne(
+        { _id: student._id, status: { $ne: false } },
+        { $set: { status: false, updatedAt: now } }
+      );
+      expiredStudentIds.push(sIdStr);
+    }
+  }
+
+  return {
+    checkedStudents: candidateStudents.length,
+    deniedCount,
+    notifiedCount,
+    deniedLedgerIds,
+    expiredStudentIds,
+    processedAt: now,
+  };
+};
+
+/**
  * Idempotently ensure per-student per-course fee ledger records exist for all enrolled students,
  * processing students in batches (no 1,000-student limit).
  * Restores archived (`removedFromCourse: true`) ledgers cleanly when a student has been re-enrolled
@@ -634,6 +912,8 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
                   autoDenyOnDeadline: Boolean(
                     balances.pendingAmount > 0 && courseDoc?.feeDeadline && courseDoc?.autoDenyOnDeadline
                   ),
+                  enrollmentStartDate: enrollment.Start_Date || student.Start_Date || null,
+                  enrollmentEndDate: enrollment.End_Date || student.End_Date || null,
                   reenrolledAt: now,
                   updatedAt: now,
                 },
@@ -710,6 +990,8 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
                 autoDenyOnDeadline: Boolean(
                   balances.pendingAmount > 0 && courseDoc?.feeDeadline && courseDoc?.autoDenyOnDeadline
                 ),
+                enrollmentStartDate: enrollment.Start_Date || student.Start_Date || null,
+                enrollmentEndDate: enrollment.End_Date || student.End_Date || null,
                 payments: initialPayments,
                 createdAt: now,
                 updatedAt: now,
@@ -736,6 +1018,8 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
       Email: 1,
       Phone_Number: 1,
       Paid_Amount: 1,
+      Start_Date: 1,
+      End_Date: 1,
       course: 1,
       updatedAt: 1,
     },
@@ -763,6 +1047,8 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
       await flushStudentBatch(students.slice(i, i + SYNC_BATCH_SIZE));
     }
   }
+
+  await runAutoCutExpiredEnrollments({ now, courseId: validCourseId, studentId });
 
   return { synced: totalSynced, restored: totalRestored };
 };
@@ -838,19 +1124,19 @@ const getStudentLedgers = async ({
     ledgerCol
       .aggregate([
         ...(Object.keys(query).length ? [{ $match: query }] : []),
-        {
-          $group: {
-            _id: null,
-            totalCollected: { $sum: { $ifNull: ['$paidAmount', 0] } },
-            totalPending: { $sum: { $ifNull: ['$pendingAmount', 0] } },
-            paidCount: { $sum: { $cond: [{ $eq: ['$status', 'paid'] }, 1, 0] } },
-            partialCount: { $sum: { $cond: [{ $eq: ['$status', 'partial'] }, 1, 0] } },
-            pendingCount: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
-            deniedCount: { $sum: { $cond: [{ $eq: ['$feeAccessDenied', true] }, 1, 0] } },
-          },
+      {
+        $group: {
+          _id: null,
+          totalCollected: { $sum: { $ifNull: ['$paidAmount', 0] } },
+          totalPending: { $sum: { $ifNull: ['$pendingAmount', 0] } },
+          paidCount: { $sum: { $cond: [{ $eq: ['$status', 'paid'] }, 1, 0] } },
+          partialCount: { $sum: { $cond: [{ $eq: ['$status', 'partial'] }, 1, 0] } },
+          pendingCount: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
+          deniedCount: { $sum: { $cond: [{ $eq: ['$feeAccessDenied', true] }, 1, 0] } },
         },
-      ])
-      .toArray(),
+      },
+    ])
+    .toArray(),
   ]);
 
   // Enrich page ledgers with lightweight student contact/enrollment metadata
@@ -861,7 +1147,7 @@ const getStudentLedgers = async ({
     const metaDocs = await studentsCol
       .find(
         { _id: { $in: pageStudentIds } },
-        { projection: { Phone_Number: 1, username: 1, account_Status: 1, course: 1 } }
+        { projection: { Phone_Number: 1, username: 1, Start_Date: 1, End_Date: 1, account_Status: 1, course: 1 } }
       )
       .toArray();
     for (const sDoc of metaDocs) {
@@ -877,6 +1163,8 @@ const getStudentLedgers = async ({
     const courseEnrollment = Array.isArray(sMeta?.course)
       ? sMeta.course.find((c) => String(c.courseId) === String(d.courseId))
       : null;
+    const enrollmentEndDate = courseEnrollment?.End_Date || sMeta?.End_Date || d.enrollmentEndDate || null;
+    const isEnrollmentExpired = d.accessStatus === 'denied_expired' || isEnrollmentEndDateExpired(enrollmentEndDate);
     return {
       _id: String(d._id),
       studentId: String(d.studentId),
@@ -885,8 +1173,9 @@ const getStudentLedgers = async ({
       studentEmail: d.studentEmail || '',
       studentPhone: d.studentPhone || String(sMeta?.Phone_Number || ''),
       username: String(sMeta?.username || ''),
-      enrollmentStartDate: courseEnrollment?.Start_Date || null,
-      enrollmentEndDate: courseEnrollment?.End_Date || null,
+      enrollmentStartDate: courseEnrollment?.Start_Date || sMeta?.Start_Date || d.enrollmentStartDate || null,
+      enrollmentEndDate,
+      isEnrollmentExpired,
       enrollmentDuration: String(courseEnrollment?.duration || ''),
       courseName: d.courseName || 'Course',
       currency: d.currency || 'INR',
@@ -987,6 +1276,9 @@ const getStudentsFeeSummary = async ({
         pendingAmount: 1,
         status: 1,
         feeAccessDenied: 1,
+        accessStatus: 1,
+        feeAccessReason: 1,
+        enrollmentEndDate: 1,
         removedFromCourse: 1,
         feeDeadline: 1,
         autoDenyOnDeadline: 1,
@@ -1077,6 +1369,7 @@ const getStudentsFeeSummary = async ({
     let totalPaid = 0;
     let totalPending = 0;
     let deniedCount = 0;
+    let expiredCount = 0;
     let paidCoursesCount = 0;
     let earliestDeadline = null;
     let latestUpdated = sDoc?.updatedAt || sDoc?.createdAt || null;
@@ -1088,6 +1381,11 @@ const getStudentsFeeSummary = async ({
       const pendingAmount = roundCurrency(l.pendingAmount || 0);
       const lStatus = l.status || computeFeeStatus(netFee, paidAmount, pendingAmount);
       const denied = Boolean(l.feeAccessDenied);
+      const matchedCourseEnrollment = Array.isArray(sDoc?.course)
+        ? sDoc.course.find((ce) => String(ce.courseId) === String(l.courseId))
+        : null;
+      const enrollmentEndDate = matchedCourseEnrollment?.End_Date || sDoc?.End_Date || l.enrollmentEndDate || null;
+      const isExpired = l.accessStatus === 'denied_expired' || isEnrollmentEndDateExpired(enrollmentEndDate);
       const dl = l.feeDeadline || l.dueDate || null;
 
       totalBilled = roundCurrency(totalBilled + netFee);
@@ -1095,6 +1393,7 @@ const getStudentsFeeSummary = async ({
       totalPaid = roundCurrency(totalPaid + paidAmount);
       totalPending = roundCurrency(totalPending + pendingAmount);
       if (denied) deniedCount += 1;
+      if (isExpired) expiredCount += 1;
       if (lStatus === 'paid') paidCoursesCount += 1;
       if (dl && (!earliestDeadline || new Date(dl) < new Date(earliestDeadline))) {
         earliestDeadline = dl;
@@ -1116,10 +1415,14 @@ const getStudentsFeeSummary = async ({
         paymentCount: Array.isArray(l.payments) ? l.payments.length : 0,
         payments: Array.isArray(l.payments) ? l.payments : [],
         feeDeadline: l.feeDeadline || l.dueDate || null,
+        enrollmentEndDate,
         autoDenyOnDeadline: Boolean(l.autoDenyOnDeadline),
         removedFromCourse: Boolean(l.removedFromCourse),
         status: lStatus,
         feeAccessDenied: denied,
+        accessStatus: l.accessStatus || (denied ? 'denied_pending_fee' : 'active'),
+        feeAccessReason: l.feeAccessReason || '',
+        isExpired,
       };
     });
 
@@ -1178,6 +1481,8 @@ const getStudentsFeeSummary = async ({
       totalPaid,
       totalPending,
       deniedCount,
+      expiredCount,
+      isExpired: expiredCount > 0 || isEnrollmentEndDateExpired(sDoc?.End_Date),
       earliestDeadline,
       overallStatus,
       updatedAt: latestUpdated,
@@ -1374,12 +1679,34 @@ const reconcileStudentPaidAmount = async (studentId, sessionOpt = {}) => {
   return totalPaid;
 };
 
-const parseEnrollmentDates = (startRaw, endRaw, { defaultStart = new Date(), allowPreserve = false } = {}) => {
+const isEnrollmentEndDateExpired = (endDate, now = new Date()) => {
+  if (!endDate) return false;
+  const rawStr = String(endDate).trim();
+  if (!rawStr) return false;
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(rawStr)
+    ? new Date(`${rawStr}T23:59:59.999Z`)
+    : new Date(endDate);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return parsed.getTime() < now.getTime();
+};
+
+const parseEnrollmentDateBoundary = (rawValue, boundary = 'start') => {
+  const str = String(rawValue ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return new Date(`${str}T${boundary === 'end' ? '23:59:59.999Z' : '00:00:00.000Z'}`);
+  }
+  return new Date(str);
+};
+
+const parseEnrollmentDates = (startRaw, endRaw, { defaultStart = new Date(), allowPreserve = false, requireBoth = false } = {}) => {
   const hasStart = startRaw !== undefined && startRaw !== null && String(startRaw).trim() !== '';
   const hasEnd = endRaw !== undefined && endRaw !== null && String(endRaw).trim() !== '';
 
   if (!hasStart && !hasEnd) {
-    if (allowPreserve) return null;
+    if (allowPreserve && !requireBoth) return null;
+    if (requireBoth) {
+      throw new Error('Please provide both Start Date and End Date.');
+    }
     const startDate = new Date(defaultStart);
     const endDate = new Date(startDate.getTime() + 365 * 24 * 60 * 60 * 1000);
     return { startDate, endDate };
@@ -1389,8 +1716,8 @@ const parseEnrollmentDates = (startRaw, endRaw, { defaultStart = new Date(), all
     throw new Error('Please provide both Start Date and End Date.');
   }
 
-  const startDate = new Date(String(startRaw).trim());
-  const endDate = new Date(String(endRaw).trim());
+  const startDate = parseEnrollmentDateBoundary(startRaw, 'start');
+  const endDate = parseEnrollmentDateBoundary(endRaw, 'end');
   if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) {
     throw new Error('Invalid course date range. End date must be on or after start date.');
   }
@@ -1561,7 +1888,6 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
   const name = String(payload.Name || payload.name || '').trim().slice(0, 120);
   const email = String(payload.email || payload.Email || '').trim().toLowerCase();
   const phone = String(payload.Phone_Number ?? payload.phone ?? '').trim().slice(0, 30);
-  const rawPassword = String(payload.Password ?? payload.password ?? '').trim();
   const sendWelcomeEmail =
     payload.sendWelcomeEmail === true ||
     payload.sendWelcomeEmail === 'true' ||
@@ -1574,9 +1900,6 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error('A valid student email address is required.');
   }
-  if (rawPassword && rawPassword.length < 6) {
-    throw new Error('Password must be at least 6 characters long.');
-  }
 
   const normalizedSelection = normalizeCourseEnrollmentSelections(payload);
   const enrollmentNote = requireMandatoryNote(
@@ -1587,7 +1910,11 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
   if (normalizedSelection.items.some((item) => !String(item.note || enrollmentNote).trim())) {
     throw new Error('A note/reason is required for each course enrollment.');
   }
-  const dates = parseEnrollmentDates(payload.Start_Date ?? payload.startDate, payload.End_Date ?? payload.endDate);
+  const dates = parseEnrollmentDates(
+    payload.Start_Date ?? payload.startDate,
+    payload.End_Date ?? payload.endDate,
+    { requireBoth: true }
+  );
   const database = db.get();
   const coursesCol = database.collection(collection.COURSE_COLLECTION);
   const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
@@ -1691,7 +2018,6 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
       const firstDurationFallback = plannedCourses[0]?.course?.duration || '';
       const duration = String(payload.Duration ?? payload.duration ?? firstDurationFallback).trim().slice(0, 60);
       const existingStudent = await studentsCol.findOne({ email });
-      const hashedPassword = rawPassword ? await bcrypt.hash(rawPassword, SALT_ROUNDS) : null;
       const generatedUsername = existingStudent
         ? null
         : await usernameHelper.generateUsernameForUser({ name, email });
@@ -1766,7 +2092,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
             Duration: duration || studentDoc.Duration || '',
             package: mergedPackages,
             course: [...enrollmentMap.values()],
-            status: true,
+            status: dates.endDate >= now || (studentDoc.End_Date && new Date(studentDoc.End_Date) >= now),
             'account_Status.isVerified': studentDoc.account_Status?.isVerified ?? true,
             'account_Status.isActive': true,
             'account_Status.isBlocked': false,
@@ -1777,9 +2103,6 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
           if (!studentDoc.primaryRole) {
             updateFields.primaryRole = studentDoc.role ? String(studentDoc.role).toUpperCase() : 'STUDENT';
             updateFields.role = String(studentDoc.role || 'student').toLowerCase();
-          }
-          if (hashedPassword) {
-            updateFields.Password = hashedPassword;
           }
 
           await studentsCol.updateOne({ _id: studentIdObj }, { $set: updateFields }, sessionOpt);
@@ -1815,7 +2138,6 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
             },
             createdAt: now,
             updatedAt: now,
-            ...(hashedPassword ? { Password: hashedPassword } : {}),
           };
           const insertRes = await studentsCol.insertOne(newStudentDoc, sessionOpt);
           studentIdObj = insertRes.insertedId;
@@ -1882,6 +2204,8 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                   autoDenyOnDeadline: Boolean(
                     finalBalances.pendingAmount > 0 && planned.course.feeDeadline && planned.course.autoDenyOnDeadline
                   ),
+                  enrollmentStartDate: dates.startDate,
+                  enrollmentEndDate: dates.endDate,
                   reenrolledAt: now,
                   updatedAt: now,
                   ...(paymentEntry ? { lastPaymentAt: now, lastPaymentNote: paymentEntry.note } : {}),
@@ -1953,6 +2277,8 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                     autoDenyOnDeadline: Boolean(
             finalBalances.pendingAmount > 0 && planned.course.feeDeadline && planned.course.autoDenyOnDeadline
                     ),
+                    enrollmentStartDate: dates.startDate,
+                    enrollmentEndDate: dates.endDate,
                     payments: initialPayments,
                     createdBy: actorId,
                     createdByEmail: actorEmail,
@@ -2013,12 +2339,21 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
       totalCourseFee,
       totalDiscount,
       totalNetFee,
-      totalPaidInput: initialTotalPaidInput,
-      totalPendingAmount,
-      totalPaidAcrossCourses,
-      note: enrollmentNote,
-    };
+    totalPaidInput: initialTotalPaidInput,
+    totalPendingAmount,
+    totalPaidAcrossCourses,
+    note: enrollmentNote,
+    startDate: dates.startDate,
+    endDate: dates.endDate,
+  };
   });
+
+  if (isEnrollmentEndDateExpired(dates.endDate, now)) {
+    await runAutoCutExpiredEnrollments({
+      now,
+      studentId: txResult.studentId,
+    });
+  }
 
   if (sendWelcomeEmail && emailService) {
     try {
@@ -2099,6 +2434,16 @@ const updateFinanceStudentEnrollment = async (studentId, payload = {}, actor = n
     setStudent.Start_Date = parsedDates.startDate;
     setStudent.End_Date = parsedDates.endDate;
     setStudent.status = parsedDates.endDate >= now;
+    if (Array.isArray(existing.course) && existing.course.length > 0) {
+      setStudent.course = existing.course.map((item) => ({
+        ...item,
+        Start_Date: parsedDates.startDate,
+        End_Date: parsedDates.endDate,
+        ...(parsedDates.endDate >= now && item.accessStatus === 'denied_expired'
+          ? { feeAccessDenied: false, accessStatus: 'active', feeAccessReason: '', feeAccessUpdatedAt: now }
+          : {}),
+      }));
+    }
   }
 
   const updateHistoryEntry = {
@@ -2121,17 +2466,57 @@ const updateFinanceStudentEnrollment = async (studentId, payload = {}, actor = n
     }
   );
 
+  const ledgerUpdateSet = {
+    studentName: nextName,
+    studentPhone: nextPhone,
+    lastStudentUpdateNote: updateNote,
+    updatedAt: now,
+    ...(parsedDates
+      ? { enrollmentStartDate: parsedDates.startDate, enrollmentEndDate: parsedDates.endDate }
+      : {}),
+  };
+
   const ledgerSyncRes = await ledgerCol.updateMany(
     { studentId: sId },
-    {
-      $set: {
-        studentName: nextName,
-        studentPhone: nextPhone,
-        lastStudentUpdateNote: updateNote,
-        updatedAt: now,
-      },
-    }
+    { $set: ledgerUpdateSet }
   );
+
+  if (parsedDates) {
+    if (parsedDates.endDate >= now) {
+      await ledgerCol.updateMany(
+        { studentId: sId, removedFromCourse: { $ne: true }, accessStatus: 'denied_expired' },
+        {
+          $set: {
+            feeAccessDenied: false,
+            accessStatus: 'active',
+            feeAccessReason: '',
+            lastAccessActionReason: updateNote,
+            feeAccessUpdatedAt: now,
+            feeAccessUpdatedBy: actorId,
+            feeAccessUpdatedByEmail: actorEmail,
+            updatedAt: now,
+          },
+          $push: {
+            accessHistory: {
+              $each: [
+                {
+                  denied: false,
+                  accessStatus: 'active',
+                  reason: updateNote || 'Enrollment End Date extended',
+                  updatedBy: actorId,
+                  updatedByEmail: actorEmail,
+                  updatedAt: now,
+                },
+              ],
+              $slice: -25,
+            },
+          },
+        }
+      );
+    } else {
+      await runAutoCutExpiredEnrollments({ now, studentId: sId.toString() });
+    }
+  }
 
   return {
     studentId: sId.toString(),
@@ -2661,7 +3046,12 @@ const setCourseFeeAccess = async (ledgerId, { denied, reason = '', note = '' } =
 /**
  * Determine whether a student is permitted to access course content under fee rules.
  */
-const canAccessCourseByFee = async ({ studentId, courseId, enforcePendingBalance = false } = {}) => {
+const canAccessCourseByFee = async ({
+  studentId,
+  courseId,
+  enforcePendingBalance = false,
+  now = new Date(),
+} = {}) => {
   if (!ObjectId.isValid(studentId) || !ObjectId.isValid(courseId)) {
     return { allowed: true, status: 'active', accessStatus: 'active' };
   }
@@ -2670,20 +3060,118 @@ const canAccessCourseByFee = async ({ studentId, courseId, enforcePendingBalance
   const sId = new ObjectId(studentId);
   const cId = new ObjectId(courseId);
   const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
-  const ledger = await ledgerCol.findOne(
-    { studentId: sId, courseId: cId },
-    { projection: { feeAccessDenied: 1, accessStatus: 1, feeAccessReason: 1, pendingAmount: 1, status: 1 } }
-  );
+  const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
+
+  const [ledger, student] = await Promise.all([
+    ledgerCol.findOne(
+      { studentId: sId, courseId: cId },
+      {
+        projection: {
+          studentId: 1,
+          courseId: 1,
+          studentName: 1,
+          studentEmail: 1,
+          courseName: 1,
+          currency: 1,
+          feeAccessDenied: 1,
+          accessStatus: 1,
+          feeAccessReason: 1,
+          removedFromCourse: 1,
+          removalReason: 1,
+          enrollmentEndDate: 1,
+          pendingAmount: 1,
+          status: 1,
+        },
+      }
+    ),
+    studentsCol.findOne(
+      { _id: sId },
+      {
+        projection: {
+          Name: 1,
+          name: 1,
+          email: 1,
+          Email: 1,
+          End_Date: 1,
+          status: 1,
+          account_Status: 1,
+          course: 1,
+        },
+      }
+    ),
+  ]);
+
+  if (student?.account_Status?.isDeleted || student?.account_Status?.isBlocked) {
+    return {
+      allowed: false,
+      reason: 'Student account is inactive or blocked.',
+      pendingAmount: roundCurrency(ledger?.pendingAmount || 0),
+      status: ledger?.status || 'blocked',
+      accessStatus: 'blocked',
+    };
+  }
+
+  if (ledger?.removedFromCourse === true) {
+    return {
+      allowed: false,
+      reason: ledger.removalReason || 'Enrollment removed from course.',
+      pendingAmount: roundCurrency(ledger.pendingAmount || 0),
+      status: 'removed',
+      accessStatus: 'removed_from_course',
+    };
+  }
+
+  const enrollment = Array.isArray(student?.course)
+    ? student.course.find((c) => String(c.courseId) === String(courseId))
+    : null;
+  const effectiveEndDate = enrollment?.End_Date ?? student?.End_Date ?? ledger?.enrollmentEndDate ?? null;
+
+  if (isEnrollmentEndDateExpired(effectiveEndDate, now)) {
+    const expiredReason = 'Course access auto-cut: enrollment End Date has expired.';
+    await applyExpiredAccessCut({
+      database,
+      ledger,
+      student,
+      courseId: String(courseId),
+      courseName: ledger?.courseName || enrollment?.courseName || 'Course',
+      endDate: effectiveEndDate,
+      now,
+      reason: expiredReason,
+    });
+    if (student && student.status !== false) {
+      const hasFutureCourse = Array.isArray(student.course)
+        ? student.course.some((c) => !isEnrollmentEndDateExpired(c.End_Date || student.End_Date, now))
+        : false;
+      if (!hasFutureCourse) {
+        await studentsCol.updateOne(
+          { _id: sId, status: { $ne: false } },
+          { $set: { status: false, updatedAt: now } }
+        );
+      }
+    }
+    return {
+      allowed: false,
+      reason: expiredReason,
+      pendingAmount: roundCurrency(ledger?.pendingAmount || 0),
+      status: ledger?.status || 'expired',
+      accessStatus: 'denied_expired',
+      endDate: effectiveEndDate,
+    };
+  }
 
   if (ledger) {
     const pendingAmount = roundCurrency(ledger.pendingAmount || 0);
-    if (ledger.feeAccessDenied === true || ledger.accessStatus === 'denied_pending_fee') {
+    if (
+      ledger.feeAccessDenied === true ||
+      ledger.accessStatus === 'denied_pending_fee' ||
+      ledger.accessStatus === 'denied_expired'
+    ) {
       return {
         allowed: false,
         reason: ledger.feeAccessReason || 'Course access denied due to pending fee payment.',
         pendingAmount,
         status: ledger.status || 'pending',
-        accessStatus: 'denied_pending_fee',
+        accessStatus: ledger.accessStatus || 'denied_pending_fee',
       };
     }
     if (enforcePendingBalance && pendingAmount > 0) {
@@ -2703,19 +3191,18 @@ const canAccessCourseByFee = async ({ studentId, courseId, enforcePendingBalance
     };
   }
 
-  // Fallback check against embedded student enrollment record if no ledger exists yet
-  const student = await database.collection(collection.STUDENTS_COLLECTION).findOne(
-    { _id: sId, 'course.courseId': String(courseId) },
-    { projection: { 'course.$': 1 } }
-  );
-  const enrollment = Array.isArray(student?.course) ? student.course[0] : null;
-  if (enrollment && (enrollment.feeAccessDenied === true || enrollment.accessStatus === 'denied_pending_fee')) {
+  if (
+    enrollment &&
+    (enrollment.feeAccessDenied === true ||
+      enrollment.accessStatus === 'denied_pending_fee' ||
+      enrollment.accessStatus === 'denied_expired')
+  ) {
     return {
       allowed: false,
       reason: enrollment.feeAccessReason || 'Course access denied due to pending fee payment.',
       pendingAmount: 0,
       status: 'pending',
-      accessStatus: 'denied_pending_fee',
+      accessStatus: enrollment.accessStatus || 'denied_pending_fee',
     };
   }
 
@@ -3277,11 +3764,20 @@ const runAutoDenyExpiredDeadlines = async ({ now = new Date(), limit = 200 } = {
     }
   }
 
+  const expiredEnrollments = await runAutoCutExpiredEnrollments({
+    now,
+    limit: safeLimit,
+    sendEmail: true,
+  });
+
   return {
     checkedCount: expired.length,
     deniedCount,
-    notifiedCount,
+    notifiedCount: notifiedCount + (expiredEnrollments.notifiedCount || 0),
     deniedLedgerIds,
+    expiredEnrollmentDeniedCount: expiredEnrollments.deniedCount || 0,
+    expiredEnrollmentLedgerIds: expiredEnrollments.deniedLedgerIds || [],
+    expiredStudentIds: expiredEnrollments.expiredStudentIds || [],
     processedAt: now,
   };
 };
@@ -3927,6 +4423,7 @@ module.exports = {
   ALLOWED_FEE_STATUSES: [...ALLOWED_FEE_STATUSES],
   roundCurrency,
   requireMandatoryNote,
+  isEnrollmentEndDateExpired,
   resolveCourseFee,
   computeFeeStatus,
   computeLedgerBalances,
@@ -3953,6 +4450,7 @@ module.exports = {
   sendFeeReminder,
   processDueFeeReminders,
   runAutoDenyExpiredDeadlines,
+  runAutoCutExpiredEnrollments,
   getFinanceReport,
   exportFinanceReportCsv,
 };

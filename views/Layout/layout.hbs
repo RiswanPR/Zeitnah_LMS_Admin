@@ -719,6 +719,74 @@
       border-bottom: 1px solid rgba(159, 213, 178, 0.25) !important;
     }
 
+    .zn-fin-course-checklist {
+      max-height: 195px;
+      overflow-y: auto;
+      padding: 4px 6px 4px 2px;
+    }
+
+    .add-course-option {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 0;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .add-course-option:hover:not(.is-disabled) {
+      border-color: rgba(159, 213, 178, 0.8);
+      background: rgba(159, 213, 178, 0.1);
+    }
+
+    .add-course-option.is-selected,
+    .add-course-option:has(.add-course-checkbox:checked) {
+      border-color: #9fd5b2;
+      background: rgba(159, 213, 178, 0.16);
+      box-shadow: 0 0 0 1px rgba(159, 213, 178, 0.35);
+    }
+
+    html[data-theme="light"] .add-course-option.is-selected,
+    html[data-theme="light"] .add-course-option:has(.add-course-checkbox:checked) {
+      border-color: #12314c;
+      background: rgba(159, 213, 178, 0.24);
+      box-shadow: 0 0 0 1px rgba(18, 49, 76, 0.2);
+    }
+
+    .add-course-option.is-disabled {
+      opacity: 0.62;
+      cursor: not-allowed;
+    }
+
+    .add-course-option .add-course-check-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .add-course-option .add-course-checkbox {
+      position: static !important;
+      margin: 0 !important;
+      flex: 0 0 auto;
+      width: 18px;
+      height: 18px;
+      accent-color: #9fd5b2;
+      cursor: pointer;
+    }
+
+    html[data-theme="light"] .add-course-option .add-course-checkbox {
+      accent-color: #12314c;
+    }
+
     body.finance-panel .table-responsive {
       overflow-x: auto;
       overflow-y: visible;

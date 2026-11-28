@@ -245,7 +245,9 @@
               {{#unless this.accountActive}}
               <span class="badge bg-danger">Blocked</span>
               {{/unless}}
-              {{#if (gt this.deniedCount 0)}}
+              {{#if (gt this.expiredCount 0)}}
+              <span class="badge bg-danger">Expired / Auto-Cut ({{this.expiredCount}})</span>
+              {{else if (gt this.deniedCount 0)}}
               <span class="badge bg-danger">{{this.deniedCount}} Denied</span>
               {{/if}}
             </div>
@@ -265,6 +267,7 @@
             </div>
             <small class="text-muted d-block mt-2">
               Earliest Deadline: {{#if this.earliestDeadline}}{{formatDate this.earliestDeadline}}{{else}}—{{/if}}
+              {{#if this.endDate}} · End: {{formatDate this.endDate}}{{/if}}
             </small>
           </div>
           <div class="zn-fin-card-footer">
@@ -361,11 +364,18 @@
             {{else}}
             <span class="badge zn-fin-badge-pending">Pending</span>
             {{/ifEquals}}
-            {{#if (gt this.deniedCount 0)}}
+            {{#if (gt this.expiredCount 0)}}
+            <span class="badge bg-danger ms-1">{{this.expiredCount}} Expired</span>
+            {{else if (gt this.deniedCount 0)}}
             <span class="badge bg-danger ms-1">{{this.deniedCount}} Denied</span>
             {{/if}}
           </td>
-          <td>{{#if this.earliestDeadline}}{{formatDate this.earliestDeadline}}{{else}}—{{/if}}</td>
+          <td>
+            {{#if this.earliestDeadline}}{{formatDate this.earliestDeadline}}{{else}}—{{/if}}
+            {{#if this.endDate}}
+            <small class="d-block text-muted">End: {{formatDate this.endDate}}</small>
+            {{/if}}
+          </td>
           <td>
             <div class="d-flex flex-wrap gap-1">
               <button type="button" class="btn btn-sm zn-fin-btn-outline btn-view-student-courses"
@@ -466,15 +476,25 @@
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
               {{#if this.feeAccessDenied}}
+              {{#ifEquals this.accessStatus 'denied_expired'}}
+              <span class="badge bg-danger">Expired / Auto-Cut</span>
+              {{else}}
               <span class="badge bg-danger">Access Denied</span>
+              {{/ifEquals}}
               {{else}}
               <span class="badge zn-fin-badge-paid">Active Access</span>
               {{/if}}
               {{#if this.feeDeadline}}
               <span class="badge zn-fin-badge-partial">Due {{formatDate this.feeDeadline}}</span>
               {{/if}}
+              {{#if this.enrollmentEndDate}}
+              <small class="text-muted">End: {{formatDate this.enrollmentEndDate}}</small>
+              {{/if}}
               <small class="text-muted">Reminders: {{this.reminderCount}}</small>
             </div>
+            {{#if (and this.feeAccessDenied this.feeAccessReason)}}
+            <small class="d-block text-danger mt-1">{{this.feeAccessReason}}</small>
+            {{/if}}
             {{#if this.removalReason}}
             <small class="d-block text-muted mt-2">{{this.removalReason}}</small>
             {{/if}}
@@ -666,12 +686,19 @@
           </td>
           <td>
             {{#if this.feeAccessDenied}}
+            {{#ifEquals this.accessStatus 'denied_expired'}}
+            <span class="badge bg-danger">Expired / Auto-Cut</span>
+            {{else}}
             <span class="badge bg-danger">Access Denied</span>
+            {{/ifEquals}}
             {{#if this.feeAccessReason}}
             <small class="d-block text-muted" style="max-width:160px;">{{this.feeAccessReason}}</small>
             {{/if}}
             {{else}}
             <span class="badge zn-fin-badge-paid">Active</span>
+            {{/if}}
+            {{#if this.enrollmentEndDate}}
+            <small class="d-block text-muted mt-1">End: {{formatDate this.enrollmentEndDate}}</small>
             {{/if}}
           </td>
           <td>
@@ -1094,12 +1121,12 @@
               <input type="text" id="addStudentPhone" class="form-control" maxlength="30" placeholder="+91 ...">
             </div>
             <div class="col-md-4">
-              <label for="addStudentStartDate" class="form-label">Start Date (optional)</label>
-              <input type="date" id="addStudentStartDate" class="form-control">
+              <label for="addStudentStartDate" class="form-label">Start Date *</label>
+              <input type="date" id="addStudentStartDate" class="form-control" required>
             </div>
             <div class="col-md-4">
-              <label for="addStudentEndDate" class="form-label">End Date (optional)</label>
-              <input type="date" id="addStudentEndDate" class="form-control">
+              <label for="addStudentEndDate" class="form-label">End Date *</label>
+              <input type="date" id="addStudentEndDate" class="form-control" required>
             </div>
             <div class="col-md-4">
               <label for="addStudentDuration" class="form-label">Duration</label>
@@ -1119,14 +1146,11 @@
                   style="width:190px;max-width:100%;" placeholder="Filter courses...">
               </div>
             </div>
-            <div id="addCoursesChecklist" class="d-flex flex-column gap-1"
-              style="max-height:175px;overflow-y:auto;padding-right:4px;">
+            <div id="addCoursesChecklist" class="zn-fin-course-checklist d-flex flex-column gap-2">
               {{#each courses}}
-              <label class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 rounded mb-0 add-course-option"
-                data-course-name="{{lower this.name}}"
-                style="border:1px solid var(--border);background:var(--surface);cursor:pointer;">
-                <span class="d-flex align-items-center gap-2" style="min-width:0;">
-                  <input type="checkbox" class="form-check-input mt-0 add-course-checkbox" value="{{this._id}}"
+              <label class="add-course-option" data-course-name="{{lower this.name}}">
+                <span class="add-course-check-group">
+                  <input type="checkbox" class="add-course-checkbox" value="{{this._id}}"
                     data-course-id="{{this._id}}" data-course-name="{{this.name}}" data-currency="{{this.currency}}"
                     data-course-fee="{{this.Total_Fees}}" data-duration="{{this.duration}}">
                   <span class="fw-semibold" style="overflow-wrap:anywhere;">{{this.name}}</span>
@@ -1199,20 +1223,14 @@
             </div>
           </div>
 
-          <div class="row g-3 align-items-center">
-            <div class="col-md-6">
-              <label for="addStudentPassword" class="form-label">Portal Password (optional, new/reset)</label>
-              <input type="password" id="addStudentPassword" class="form-control" minlength="6"
-                placeholder="Min 6 characters if provided">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+            <div class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" id="addStudentWelcomeEmail" checked>
+              <label class="form-check-label" for="addStudentWelcomeEmail">
+                Send welcome / course assignment email
+              </label>
             </div>
-            <div class="col-md-6 pt-md-4">
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="addStudentWelcomeEmail" checked>
-                <label class="form-check-label" for="addStudentWelcomeEmail">
-                  Send welcome / course assignment email
-                </label>
-              </div>
-            </div>
+            <small class="text-muted">Student portal login is passwordless (OTP/standard email flow); access auto-cuts after End Date.</small>
           </div>
         </div>
         <div class="modal-footer" style="border-top:1px solid var(--border);">
@@ -1417,10 +1435,14 @@
               paymentCount: l.paymentCount || (Array.isArray(l.payments) ? l.payments.length : 0),
               payments: Array.isArray(l.payments) ? l.payments : [],
               feeDeadline: l.feeDeadline || null,
+              enrollmentEndDate: l.enrollmentEndDate || null,
               autoDenyOnDeadline: Boolean(l.autoDenyOnDeadline),
               removedFromCourse: Boolean(l.removedFromCourse),
               status: l.status || 'pending',
-              feeAccessDenied: Boolean(l.feeAccessDenied)
+              feeAccessDenied: Boolean(l.feeAccessDenied),
+              accessStatus: l.accessStatus || (l.feeAccessDenied ? 'denied_pending_fee' : 'active'),
+              feeAccessReason: l.feeAccessReason || '',
+              isExpired: Boolean(l.isEnrollmentExpired || l.accessStatus === 'denied_expired')
             });
             if (!l.removedFromCourse) {
               entry.coursesCount += 1;
@@ -1829,13 +1851,18 @@
             var curr = c.currency || 'INR';
             var paymentsCount = Number(c.paymentCount || 0);
             var deadlineText = c.feeDeadline ? (' · Deadline: ' + String(c.feeDeadline).slice(0, 10)) : '';
+            var endDateText = c.enrollmentEndDate ? (' · End: ' + String(c.enrollmentEndDate).slice(0, 10)) : '';
+            var accessText = (c.accessStatus === 'denied_expired' || c.isExpired)
+              ? ' · Expired / Auto-Cut'
+              : (c.feeAccessDenied ? ' · Access Denied' : '');
             meta.textContent = curr + ' Fee: ' + String(c.courseFee || 0)
               + ' · Disc: ' + String(c.discount || 0)
               + ' · Net: ' + String(c.netFee || 0)
               + ' · Paid: ' + String(c.paidAmount || 0)
               + ' · Pending: ' + String(c.pendingAmount || 0)
               + deadlineText
-              + (c.feeAccessDenied ? ' · Access Denied' : '');
+              + endDateText
+              + accessText;
 
             item.appendChild(header);
             item.appendChild(meta);
@@ -2379,14 +2406,15 @@
             var startEl = document.getElementById('addStudentStartDate');
             var endEl = document.getElementById('addStudentEndDate');
             if (startEl) startEl.value = '';
-            if (endEl) endEl.value = '';
+            if (endEl) {
+              endEl.value = '';
+              endEl.min = '';
+            }
             var refEl = document.getElementById('addStudentRef');
             var noteEl = document.getElementById('addStudentNote');
-            var passEl = document.getElementById('addStudentPassword');
             var welcomeEl = document.getElementById('addStudentWelcomeEmail');
             if (refEl) refEl.value = '';
             if (noteEl) noteEl.value = '';
-            if (passEl) passEl.value = '';
             if (welcomeEl) welcomeEl.checked = true;
             if (addCourseSearchInput) addCourseSearchInput.value = '';
 
@@ -2416,8 +2444,54 @@
               });
             }
 
+            syncAddCourseRowClasses();
             renderSelectedCourseRows();
             showModal(addStudentModal);
+          };
+
+          var syncAddCourseRowClasses = function () {
+            if (!addCoursesChecklist) return;
+            addCoursesChecklist.querySelectorAll('.add-course-option').forEach(function (lbl) {
+              var cb = lbl.querySelector('.add-course-checkbox');
+              lbl.classList.toggle('is-selected', Boolean(cb && cb.checked && !cb.disabled));
+              lbl.classList.toggle('is-disabled', Boolean(cb && cb.disabled));
+            });
+          };
+
+          var addStartDateEl = document.getElementById('addStudentStartDate');
+          var addEndDateEl = document.getElementById('addStudentEndDate');
+          if (addStartDateEl && addEndDateEl) {
+            addStartDateEl.addEventListener('change', function () {
+              addEndDateEl.min = addStartDateEl.value || '';
+            });
+          }
+
+          var validateAddEnrollmentDates = function () {
+            var sEl = document.getElementById('addStudentStartDate');
+            var eEl = document.getElementById('addStudentEndDate');
+            var sVal = sEl ? String(sEl.value || '').trim() : '';
+            var eVal = eEl ? String(eEl.value || '').trim() : '';
+            if (!sVal || !eVal) {
+              var targetEl = !sVal ? sEl : eEl;
+              if (targetEl && typeof targetEl.reportValidity === 'function') targetEl.reportValidity();
+              if (targetEl) targetEl.focus();
+              Swal.fire({
+                icon: 'warning',
+                title: 'Start & End Date Required',
+                text: 'Please provide both Start Date and End Date.'
+              });
+              return null;
+            }
+            if (eVal < sVal) {
+              if (eEl) eEl.focus();
+              Swal.fire({
+                icon: 'warning',
+                title: 'Invalid Date Range',
+                text: 'End Date must be on or after Start Date.'
+              });
+              return null;
+            }
+            return { startDate: sVal, endDate: eVal };
           };
 
           if (addCourseSearchInput && addCoursesChecklist) {
@@ -2442,6 +2516,7 @@
                   durEl.value = target.dataset.duration;
                 }
               }
+              syncAddCourseRowClasses();
               renderSelectedCourseRows();
             });
           }
@@ -2462,6 +2537,8 @@
           if (addStudentForm) {
             addStudentForm.addEventListener('submit', function (e) {
               e.preventDefault();
+              var validDates = validateAddEnrollmentDates();
+              if (!validDates) return;
               if (!recalculateAddTotals()) return;
               var noteVal = requireFieldNote(
                 'addStudentNote',
@@ -2486,14 +2563,13 @@
                   Name: String(document.getElementById('addStudentName')?.value || '').trim(),
                   email: String(document.getElementById('addStudentEmail')?.value || '').trim(),
                   Phone_Number: String(document.getElementById('addStudentPhone')?.value || '').trim(),
-                  Start_Date: document.getElementById('addStudentStartDate')?.value || '',
-                  End_Date: document.getElementById('addStudentEndDate')?.value || '',
+                  Start_Date: validDates.startDate,
+                  End_Date: validDates.endDate,
                   Duration: String(document.getElementById('addStudentDuration')?.value || '').trim(),
                   courses: selectedCourses,
                   method: methodVal,
                   reference: refVal,
                   note: noteVal,
-                  Password: document.getElementById('addStudentPassword')?.value || '',
                   sendWelcomeEmail: Boolean(document.getElementById('addStudentWelcomeEmail')?.checked)
                 },
                 'Enrollment Failed',

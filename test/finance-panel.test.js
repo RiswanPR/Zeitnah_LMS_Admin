@@ -17,6 +17,7 @@ const dbConfig = require('../config/connection');
 const collection = require('../config/collections');
 const financeHelper = require('../Helpers/finance-helper');
 const financeLedgerHelper = require('../Helpers/finance-ledger-helper');
+const studentHelper = require('../Helpers/student-helper');
 const emailService = require('../Helpers/email-service');
 const financeRouter = require('../routes/finance');
 const adminFinanceTeamRouter = require('../routes/admin-finance-team');
@@ -336,12 +337,12 @@ function createMockDb() {
                     } else if (stage.$group.totalCollected) {
                       aggregated.push({
                         _id: null,
-                        totalCollected: g.rows.reduce((s, r) => s + Number(r.totalPaid || 0), 0),
-                        totalPending: g.rows.reduce((s, r) => s + Number(r.totalPending || 0), 0),
-                        paidCount: g.rows.filter((r) => r.overallStatus === 'paid').length,
-                        partialCount: g.rows.filter((r) => r.overallStatus === 'partial').length,
-                        pendingCount: g.rows.filter((r) => r.overallStatus === 'pending').length,
-                        deniedCount: g.rows.filter((r) => Number(r.deniedCount || 0) > 0).length,
+                        totalCollected: g.rows.reduce((s, r) => s + Number(r.paidAmount ?? r.totalPaid ?? 0), 0),
+                        totalPending: g.rows.reduce((s, r) => s + Number(r.pendingAmount ?? r.totalPending ?? 0), 0),
+                        paidCount: g.rows.filter((r) => (r.status || r.overallStatus) === 'paid').length,
+                        partialCount: g.rows.filter((r) => (r.status || r.overallStatus) === 'partial').length,
+                        pendingCount: g.rows.filter((r) => (r.status || r.overallStatus) === 'pending').length,
+                        deniedCount: g.rows.filter((r) => r.feeAccessDenied === true || Number(r.deniedCount || 0) > 0).length,
                       });
                     }
                   }
@@ -824,6 +825,553 @@ describe('Finance Panel Workflows, Cross-Panel Sync & Admin Routes', () => {
       });
       assert.strictEqual(delRes.status, 200);
       assert.strictEqual(await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).countDocuments(), 0);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test('Phase 2: All Students includes zero-course students, scopes KPIs by filter, and preserves POST redirect state', async () => {
+    const courseA = new ObjectId();
+    const courseB = new ObjectId();
+    const enrolledStudentId = new ObjectId();
+    const zeroCourseStudentId = new ObjectId();
+    const ledgerAId = new ObjectId();
+    const ledgerBId = new ObjectId();
+
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseA,
+      name: 'Course Alpha',
+      Total_Fees: 1000,
+      price: 1000,
+    });
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseB,
+      name: 'Course Beta',
+      Total_Fees: 2500,
+      price: 2500,
+    });
+
+    await mockDb.collection(collection.STUDENTS_COLLECTION).insertOne({
+      _id: enrolledStudentId,
+      Name: 'Meera Student',
+      email: 'meera@zeitnah.test',
+      Phone_Number: '9876543210',
+      username: 'meera_dev',
+      primaryRole: 'STUDENT',
+      role: 'student',
+      course: [
+        { courseId: courseA.toString(), courseName: 'Course Alpha', courseFee: 1000 },
+        { courseId: courseB.toString(), courseName: 'Course Beta', courseFee: 2500 },
+      ],
+    });
+    await mockDb.collection(collection.STUDENTS_COLLECTION).insertOne({
+      _id: zeroCourseStudentId,
+      Name: 'Arjun Unenrolled',
+      email: 'arjun@zeitnah.test',
+      Phone_Number: '9123456789',
+      username: 'arjun_new',
+      primaryRole: 'STUDENT',
+      role: 'student',
+      course: [],
+    });
+
+    await mockDb.collection(collection.STUDENT_FEES_COLLECTION).insertOne({
+      _id: ledgerAId,
+      studentId: enrolledStudentId,
+      courseId: courseA,
+      studentName: 'Meera Student',
+      studentEmail: 'meera@zeitnah.test',
+      courseName: 'Course Alpha',
+      currency: 'INR',
+      courseFee: 1000,
+      discount: 0,
+      netFee: 1000,
+      paidAmount: 400,
+      pendingAmount: 600,
+      status: 'partial',
+      removedFromCourse: false,
+      payments: [],
+    });
+    await mockDb.collection(collection.STUDENT_FEES_COLLECTION).insertOne({
+      _id: ledgerBId,
+      studentId: enrolledStudentId,
+      courseId: courseB,
+      studentName: 'Meera Student',
+      studentEmail: 'meera@zeitnah.test',
+      courseName: 'Course Beta',
+      currency: 'INR',
+      courseFee: 2500,
+      discount: 0,
+      netFee: 2500,
+      paidAmount: 2500,
+      pendingAmount: 0,
+      status: 'paid',
+      removedFromCourse: false,
+      payments: [],
+    });
+
+    // All Students unfiltered includes zero-course student
+    const allSummary = await financeLedgerHelper.getStudentsFeeSummary({});
+    assert.strictEqual(allSummary.stats.totalStudents, 2);
+    assert.strictEqual(allSummary.stats.noCoursesCount, 1);
+    const zeroStudent = allSummary.students.find((s) => s.studentEmail === 'arjun@zeitnah.test');
+    assert(zeroStudent, 'Expected zero-course student in All Students directory');
+    assert.strictEqual(zeroStudent.overallStatus, 'no_courses');
+    assert.strictEqual(zeroStudent.studentPhone, '9123456789');
+    assert.strictEqual(zeroStudent.username, 'arjun_new');
+
+    // Course-scoped stats in getStudentsFeeSummary reflect only courseA (paid 400, pending 600)
+    const courseASummary = await financeLedgerHelper.getStudentsFeeSummary({ courseId: courseA.toString() });
+    assert.strictEqual(courseASummary.stats.totalStudents, 1);
+    assert.strictEqual(courseASummary.stats.totalCollected, 400);
+    assert.strictEqual(courseASummary.stats.totalPending, 600);
+
+    // Course-scoped stats in getStudentLedgers reflect only courseA
+    const courseALedgers = await financeLedgerHelper.getStudentLedgers({ courseId: courseA.toString() });
+    assert.strictEqual(courseALedgers.stats.totalCollected, 400);
+    assert.strictEqual(courseALedgers.stats.totalPending, 600);
+    assert.strictEqual(courseALedgers.stats.partialCount, 1);
+    assert.strictEqual(courseALedgers.stats.paidCount, 0);
+    assert.strictEqual(courseALedgers.ledgers[0].username, 'meera_dev');
+
+    // Test POST redirect state preservation in routes/finance.js (form submission, non-JSON Accept)
+    const financeMemberId = new ObjectId();
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: financeMemberId,
+      name: 'Priya Finance',
+      Name: 'Priya Finance',
+      email: 'priya@zeitnah.test',
+      Email: 'priya@zeitnah.test',
+      role: 'finance_admin',
+      status: 'active',
+      capabilities: ['record_payments'],
+    });
+
+    const app = express();
+    app.use(express.urlencoded({ extended: false }));
+    app.use((req, res, next) => {
+      req.session = {
+        csrfToken: 'valid-csrf-token',
+        financeloggedIn: true,
+        finance: {
+          _id: financeMemberId,
+          Name: 'Priya Finance',
+          Email: 'priya@zeitnah.test',
+          role: 'finance_admin',
+          capabilities: ['record_payments'],
+          status: 'active',
+        },
+      };
+      next();
+    });
+    app.use('/finance', financeRouter);
+
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const addr = server.address();
+      const formBody = new URLSearchParams({
+        _csrf: 'valid-csrf-token',
+        amount: '100',
+        method: 'cash',
+        viewMode: 'course',
+        courseId: courseA.toString(),
+        status: 'partial',
+        search: 'Meera',
+        page: '2',
+      }).toString();
+
+      const redirectRes = await new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: addr.port,
+            path: `/finance/students/${ledgerAId}/pay`,
+            method: 'POST',
+            headers: {
+              Accept: 'text/html',
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Content-Length': Buffer.byteLength(formBody),
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location }));
+          }
+        );
+        req.on('error', reject);
+        req.write(formBody);
+        req.end();
+      });
+
+      assert.strictEqual(redirectRes.status, 302);
+      assert(redirectRes.location.includes(`courseId=${courseA}`), 'Expected courseId preserved in redirect');
+      assert(redirectRes.location.includes('status=partial'), 'Expected status preserved in redirect');
+      assert(redirectRes.location.includes('search=Meera'), 'Expected search preserved in redirect');
+      assert(redirectRes.location.includes('page=2'), 'Expected page preserved in redirect');
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
+describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation', () => {
+  let mockDb;
+  let origGet;
+  let origSendWelcomeEmail;
+  let origSendCourseAssignedEmail;
+
+  beforeEach(() => {
+    mockDb = createMockDb();
+    origGet = dbConfig.get;
+    dbConfig.get = () => mockDb;
+    origSendWelcomeEmail = emailService.sendWelcomeEmail;
+    origSendCourseAssignedEmail = emailService.sendCourseAssignedEmail;
+    emailService.sendWelcomeEmail = async () => ({ sent: true });
+    emailService.sendCourseAssignedEmail = async () => ({ sent: true });
+  });
+
+  after(() => {
+    if (origGet) dbConfig.get = origGet;
+    if (origSendWelcomeEmail) emailService.sendWelcomeEmail = origSendWelcomeEmail;
+    if (origSendCourseAssignedEmail) emailService.sendCourseAssignedEmail = origSendCourseAssignedEmail;
+  });
+
+  test('studentHelper.addStudents / updateStudent sync multi-course paidAmount without double counting', async () => {
+    const courseAId = new ObjectId();
+    const courseBId = new ObjectId();
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseAId,
+      name: 'Clinical Trial Ops',
+      Total_Fees: 1000,
+      price: 1000,
+      currency: 'INR',
+    });
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseBId,
+      name: 'Regulatory Affairs',
+      Total_Fees: 1500,
+      price: 1500,
+      currency: 'INR',
+    });
+
+    const addedId = await new Promise((resolve) => {
+      studentHelper.addStudents(
+        {
+          Name: 'Ananya Rao',
+          email: 'ananya@zeitnah.test',
+          Phone_Number: '9876543210',
+          package: [courseAId.toString(), courseBId.toString()],
+          Start_Date: '2026-01-01',
+          End_Date: '2027-01-01',
+          Duration: '12 Months',
+          Paid_Amount: 1400,
+        },
+        (resId) => resolve(resId)
+      );
+    });
+    assert(addedId, 'Expected studentHelper.addStudents to return inserted studentId');
+
+    const ledgersAfterAdd = await mockDb.collection(collection.STUDENT_FEES_COLLECTION)
+      .find({ studentId: addedId })
+      .toArray();
+    assert.strictEqual(ledgersAfterAdd.length, 2);
+
+    const ledgerA = ledgersAfterAdd.find((l) => String(l.courseId) === courseAId.toString());
+    const ledgerB = ledgersAfterAdd.find((l) => String(l.courseId) === courseBId.toString());
+    assert.strictEqual(ledgerA.paidAmount, 1000);
+    assert.strictEqual(ledgerA.pendingAmount, 0);
+    assert.strictEqual(ledgerA.status, 'paid');
+    assert.strictEqual(ledgerB.paidAmount, 400);
+    assert.strictEqual(ledgerB.pendingAmount, 1100);
+    assert.strictEqual(ledgerB.status, 'partial');
+
+    let studentDoc = await mockDb.collection(collection.STUDENTS_COLLECTION).findOne({ _id: addedId });
+    assert.strictEqual(studentDoc.Paid_Amount, 1400);
+
+    await financeLedgerHelper.recordStudentPayment(
+      ledgerB._id.toString(),
+      { amount: 600, method: 'upi', reference: 'UTR-901' },
+      { Name: 'Finance Ops', Email: 'fin@zeitnah.test' }
+    );
+
+    studentDoc = await mockDb.collection(collection.STUDENTS_COLLECTION).findOne({ _id: addedId });
+    assert.strictEqual(studentDoc.Paid_Amount, 2000);
+
+    // Editing student details in admin with stale Paid_Amount should reconcile back cleanly to ledger sum
+    await studentHelper.updateStudent(addedId.toString(), {
+      Name: 'Ananya Rao Updated',
+      email: 'ananya@zeitnah.test',
+      Phone_Number: '9998887776',
+      package: [courseAId.toString(), courseBId.toString()],
+      Start_Date: '2026-01-01',
+      End_Date: '2027-06-01',
+      Duration: '18 Months',
+      Paid_Amount: 0,
+    });
+    studentDoc = await mockDb.collection(collection.STUDENTS_COLLECTION).findOne({ _id: addedId });
+    assert.strictEqual(studentDoc.Paid_Amount, 2000);
+  });
+
+  test('createOrEnrollFinanceStudent validates fee bounds, enrolls across courses, and updateFinanceStudentEnrollment syncs metadata', async () => {
+    const courseAId = new ObjectId();
+    const courseBId = new ObjectId();
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseAId,
+      name: 'Pharmacovigilance Pro',
+      Total_Fees: 1000,
+      price: 1000,
+      currency: 'INR',
+      duration: '6 Months',
+    });
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseBId,
+      name: 'Medical Writing',
+      Total_Fees: 1500,
+      price: 1500,
+      currency: 'INR',
+      duration: '3 Months',
+    });
+
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.createOrEnrollFinanceStudent({
+          Name: 'Bad Fee',
+          email: 'bad@zeitnah.test',
+          courseId: courseAId.toString(),
+          discount: 1200,
+        }),
+      /cannot exceed the course fee/i
+    );
+
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.createOrEnrollFinanceStudent({
+          Name: 'Over Paid',
+          email: 'bad2@zeitnah.test',
+          courseId: courseAId.toString(),
+          discount: 200,
+          paidAmount: 900,
+        }),
+      /cannot exceed net payable fee/i
+    );
+
+    const first = await financeLedgerHelper.createOrEnrollFinanceStudent(
+      {
+        Name: 'Rohan Sharma',
+        email: 'ROHAN@zeitnah.test',
+        Phone_Number: '+91-9000011111',
+        courseId: courseAId.toString(),
+        discount: 200,
+        paidAmount: 300,
+        method: 'upi',
+        reference: 'TXN-101',
+        note: 'Booking installment',
+        sendWelcomeEmail: true,
+      },
+      { _id: new ObjectId(), Name: 'Priya Finance', Email: 'priya@zeitnah.test' }
+    );
+
+    assert.strictEqual(first.isNewStudent, true);
+    assert.strictEqual(first.courseFee, 1000);
+    assert.strictEqual(first.discount, 200);
+    assert.strictEqual(first.netFee, 800);
+    assert.strictEqual(first.paidAmount, 300);
+    assert.strictEqual(first.pendingAmount, 500);
+    assert.strictEqual(first.status, 'partial');
+
+    const second = await financeLedgerHelper.createOrEnrollFinanceStudent(
+      {
+        Name: 'Rohan Sharma',
+        email: 'rohan@zeitnah.test',
+        courseId: courseBId.toString(),
+        discount: 0,
+        paidAmount: 1500,
+        method: 'bank_transfer',
+      },
+      { _id: new ObjectId(), Name: 'Priya Finance', Email: 'priya@zeitnah.test' }
+    );
+    assert.strictEqual(second.isNewStudent, false);
+    assert.strictEqual(second.studentId, first.studentId);
+    assert.strictEqual(second.status, 'paid');
+    assert.strictEqual(second.totalPaidAcrossCourses, 1800);
+
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.createOrEnrollFinanceStudent({
+          Name: 'Rohan Sharma',
+          email: 'rohan@zeitnah.test',
+          courseId: courseAId.toString(),
+        }),
+      /already actively enrolled/i
+    );
+
+    const updatedMeta = await financeLedgerHelper.updateFinanceStudentEnrollment(
+      first.studentId,
+      {
+        Name: 'Rohan K. Sharma',
+        Phone_Number: '+91-9111122222',
+        Start_Date: '2026-02-01',
+        End_Date: '2026-12-31',
+        Duration: '11 Months',
+      },
+      { _id: new ObjectId(), Email: 'priya@zeitnah.test' }
+    );
+    assert.strictEqual(updatedMeta.studentName, 'Rohan K. Sharma');
+    assert.strictEqual(updatedMeta.updatedLedgersCount, 2);
+
+    const ledgers = await mockDb.collection(collection.STUDENT_FEES_COLLECTION)
+      .find({ studentId: new ObjectId(first.studentId) })
+      .toArray();
+    assert(ledgers.every((l) => l.studentName === 'Rohan K. Sharma' && l.studentPhone === '+91-9111122222'));
+  });
+
+  test('POST /finance/students/add and /update enforce capabilities, CSRF, and log audit', async () => {
+    const courseId = new ObjectId();
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseId,
+      name: 'Bioinformatics Bootcamp',
+      Total_Fees: 2000,
+      price: 2000,
+      currency: 'INR',
+    });
+
+    const restrictedId = new ObjectId();
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: restrictedId,
+      Name: 'Viewer Only',
+      Email: 'viewer@zeitnah.test',
+      role: 'finance_viewer',
+      status: 'active',
+      capabilities: ['view_finance_reports'],
+    });
+
+    const authorizedId = new ObjectId();
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: authorizedId,
+      Name: 'Billing Lead',
+      Email: 'billing@zeitnah.test',
+      role: 'finance_admin',
+      status: 'active',
+      capabilities: ['record_payments', 'manage_course_pricing'],
+    });
+
+    let activeMember = {
+      _id: authorizedId,
+      Name: 'Billing Lead',
+      Email: 'billing@zeitnah.test',
+      role: 'finance_admin',
+      capabilities: ['record_payments', 'manage_course_pricing'],
+      status: 'active',
+    };
+
+    const app = express();
+    app.use(express.json());
+    app.use(express.urlencoded({ extended: false }));
+    app.use((req, res, next) => {
+      req.session = {
+        csrfToken: 'valid-csrf-token',
+        financeloggedIn: true,
+        finance: activeMember,
+      };
+      next();
+    });
+    app.use('/finance', financeRouter);
+
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    const requestJson = (path, payload, csrfToken = 'valid-csrf-token') =>
+      new Promise((resolve, reject) => {
+        const body = JSON.stringify(payload);
+        const addr = server.address();
+        const headers = {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+        };
+        if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+
+        const req = http.request(
+          { hostname: '127.0.0.1', port: addr.port, path, method: 'POST', headers },
+          (res) => {
+            let raw = '';
+            res.on('data', (chunk) => { raw += chunk; });
+            res.on('end', () => {
+              let parsed = null;
+              try { parsed = JSON.parse(raw); } catch (e) { parsed = raw; }
+              resolve({ status: res.statusCode, body: parsed });
+            });
+          }
+        );
+        req.on('error', reject);
+        req.write(body);
+        req.end();
+      });
+
+    try {
+      // Missing CSRF token rejected
+      const noCsrf = await requestJson(
+        '/finance/students/add',
+        { Name: 'No CSRF', email: 'nocsrf@zeitnah.test', courseId: courseId.toString() },
+        null
+      );
+      assert.strictEqual(noCsrf.status, 403);
+
+      // Lacking required capability rejected
+      activeMember = {
+        _id: restrictedId,
+        Name: 'Viewer Only',
+        Email: 'viewer@zeitnah.test',
+        role: 'finance_viewer',
+        capabilities: ['view_finance_reports'],
+        status: 'active',
+      };
+      const forbiddenRes = await requestJson('/finance/students/add', {
+        Name: 'Blocked Call',
+        email: 'blocked@zeitnah.test',
+        courseId: courseId.toString(),
+      });
+      assert.strictEqual(forbiddenRes.status, 403);
+
+      // Authorized add + update succeed and create audit logs
+      activeMember = {
+        _id: authorizedId,
+        Name: 'Billing Lead',
+        Email: 'billing@zeitnah.test',
+        role: 'finance_admin',
+        capabilities: ['record_payments', 'manage_course_pricing'],
+        status: 'active',
+      };
+      const addRes = await requestJson('/finance/students/add', {
+        Name: 'Kavya Nair',
+        email: 'kavya@zeitnah.test',
+        Phone_Number: '9123456780',
+        courseId: courseId.toString(),
+        discount: 250,
+        paidAmount: 1000,
+        method: 'card',
+      });
+      assert.strictEqual(addRes.status, 200);
+      assert.strictEqual(addRes.body.success, true);
+      assert.strictEqual(addRes.body.data.pendingAmount, 750);
+
+      const updateRes = await requestJson(`/finance/students/student/${addRes.body.data.studentId}/update`, {
+        Name: 'Kavya M. Nair',
+        Phone_Number: '9123456799',
+        Duration: '9 Months',
+      });
+      assert.strictEqual(updateRes.status, 200);
+      assert.strictEqual(updateRes.body.success, true);
+      assert.strictEqual(updateRes.body.data.studentName, 'Kavya M. Nair');
+
+      const audits = await mockDb.collection(collection.AUDIT_LOG_COLLECTION).find({}).toArray();
+      const actions = audits.map((a) => a.action);
+      assert(actions.includes('finance.student.add'));
+      assert(actions.includes('finance.student.update'));
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

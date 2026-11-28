@@ -42,6 +42,24 @@ router.use((req, res, next) => {
   next();
 });
 
+const buildStudentsRedirectUrl = (req, fallbackViewMode = 'course') => {
+  const src = { ...(req.query || {}), ...(req.body || {}) };
+  const viewMode = String(src.viewMode || fallbackViewMode || 'course').trim().toLowerCase() === 'all' ? 'all' : 'course';
+  const params = new URLSearchParams();
+  params.set('viewMode', viewMode);
+  const search = String(src.search || '').trim();
+  if (search) params.set('search', search);
+  const courseId = String(src.courseId || '').trim();
+  if (courseId && courseId !== 'all') params.set('courseId', courseId);
+  const status = String(src.status || '').trim();
+  if (status && status !== 'all') params.set('status', status);
+  const access = String(src.access || '').trim();
+  if (access && access !== 'all') params.set('access', access);
+  const pageNum = Number(src.page);
+  if (Number.isInteger(pageNum) && pageNum > 1) params.set('page', String(pageNum));
+  return `/finance/students?${params.toString()}`;
+};
+
 // GET /finance/login -> unified /login page (or /finance if already authorized)
 router.get('/login', (req, res) => {
   if (req.session?.financeloggedIn && req.session?.finance?._id) {
@@ -233,6 +251,7 @@ router.get('/', verifyFinanceLogin, async (req, res) => {
     admins: false,
     teacherPanel: false,
     currentPage: 'dashboard',
+    breadcrumb: [{ label: 'Finance Portal' }, { label: 'Dashboard' }],
     financeUser,
     capabilities,
     summary,
@@ -260,6 +279,7 @@ router.get(
         admins: false,
         teacherPanel: false,
         currentPage: 'courses',
+        breadcrumb: [{ label: 'Finance Portal', url: '/finance' }, { label: 'Course Pricing' }],
         courses: data.courses,
         summary: data.summary,
         flashErr,
@@ -416,6 +436,10 @@ router.get(
         admins: false,
         teacherPanel: false,
         currentPage: 'students',
+        breadcrumb: [
+          { label: 'Finance Portal', url: '/finance' },
+          { label: viewMode === 'all' ? 'Student Fees (All Students)' : 'Student Fees (Course-Wise)' },
+        ],
         viewMode,
         isAllView: viewMode === 'all',
         isCourseView: viewMode !== 'all',
@@ -432,6 +456,120 @@ router.get(
     } catch (err) {
       logger.error('Finance Student Ledgers Error:', err.message);
       return res.status(500).render('error', { message: 'Unable to load student fee ledgers.' });
+    }
+  }
+);
+
+// POST /finance/students/add — Add a new student or enroll existing student in course
+router.post(
+  '/students/add',
+  verifyFinanceLogin,
+  requireCapability(['record_payments', 'manage_course_pricing']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const result = await financeLedgerHelper.createOrEnrollFinanceStudent(req.body, actor);
+
+      const msg = result.isNewStudent
+        ? `Added ${result.studentName} and enrolled in ${result.courseName}.`
+        : (result.reactivated
+          ? `Re-enrolled ${result.studentName} in ${result.courseName}.`
+          : `Enrolled ${result.studentName} in ${result.courseName}.`);
+
+      await logAudit(req, {
+        actor,
+        action: 'finance.student.add',
+        entityType: 'student_fee_ledger',
+        entityId: result.ledgerId,
+        entityName: result.studentEmail || result.studentName,
+        message: msg,
+        metadata: {
+          studentId: result.studentId,
+          studentName: result.studentName,
+          studentEmail: result.studentEmail,
+          courseId: result.courseId,
+          courseName: result.courseName,
+          isNewStudent: result.isNewStudent,
+          reactivated: result.reactivated,
+          courseFee: result.courseFee,
+          discount: result.discount,
+          netFee: result.netFee,
+          paidAmount: result.paidAmount,
+          pendingAmount: result.pendingAmount,
+        },
+      });
+
+      if (isJson) {
+        return res.json({ success: true, message: msg, data: result });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect(buildStudentsRedirectUrl(req));
+    } catch (err) {
+      logger.error('Finance Add/Enroll Student Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Unable to add or enroll student.';
+      }
+      return res.redirect(buildStudentsRedirectUrl(req));
+    }
+  }
+);
+
+// POST /finance/students/student/:studentId/update — Manage student contact & enrollment window
+router.post(
+  '/students/student/:studentId/update',
+  verifyFinanceLogin,
+  requireCapability(['record_payments', 'manage_course_pricing', 'enforce_fee_access']),
+  validateObjectIds(['studentId']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const result = await financeLedgerHelper.updateFinanceStudentEnrollment(
+        req.params.studentId,
+        req.body,
+        actor
+      );
+      const msg = `Updated student profile for ${result.studentName}.`;
+
+      await logAudit(req, {
+        actor,
+        action: 'finance.student.update',
+        entityType: 'student',
+        entityId: result.studentId,
+        entityName: result.studentEmail || result.studentName,
+        message: msg,
+        metadata: {
+          studentName: result.studentName,
+          studentPhone: result.studentPhone,
+          duration: result.duration,
+          updatedLedgersCount: result.updatedLedgersCount,
+        },
+      });
+
+      if (isJson) {
+        return res.json({ success: true, message: msg, data: result });
+      }
+      if (req.session) {
+        req.session.financeStudentsSuccess = msg;
+      }
+      return res.redirect(buildStudentsRedirectUrl(req, 'all'));
+    } catch (err) {
+      logger.error('Finance Update Student Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = err.message || 'Unable to update student details.';
+      }
+      return res.redirect(buildStudentsRedirectUrl(req, 'all'));
     }
   }
 );
@@ -473,7 +611,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsSuccess = `Recorded payment of ${result.payment.amount} for ${result.studentName}.`;
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     } catch (err) {
       logger.error('Record Finance Payment Error:', err.message);
       if (isJson) {
@@ -482,7 +620,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to record payment.';
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     }
   }
 );
@@ -528,7 +666,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsSuccess = msg;
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     } catch (err) {
       logger.error('Mark Ledger Paid In Full Error:', err.message);
       if (isJson) {
@@ -537,7 +675,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to mark ledger paid in full.';
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     }
   }
 );
@@ -584,7 +722,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsSuccess = msg;
       }
-      return res.redirect('/finance/students?viewMode=all');
+      return res.redirect(buildStudentsRedirectUrl(req, 'all'));
     } catch (err) {
       logger.error('Mark Student All Fees Paid Error:', err.message);
       if (isJson) {
@@ -593,7 +731,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to settle all student fees.';
       }
-      return res.redirect('/finance/students?viewMode=all');
+      return res.redirect(buildStudentsRedirectUrl(req, 'all'));
     }
   }
 );
@@ -633,7 +771,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsSuccess = `Updated discount for ${result.studentName}.`;
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     } catch (err) {
       logger.error('Update Finance Discount Error:', err.message);
       if (isJson) {
@@ -642,7 +780,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to update discount.';
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     }
   }
 );
@@ -697,7 +835,7 @@ router.post(
           ? `Denied course access for ${result.studentName}.`
           : `Restored course access for ${result.studentName}.`;
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     } catch (err) {
       logger.error('Update Fee Access Error:', err.message);
       if (isJson) {
@@ -706,7 +844,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to update course access.';
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     }
   }
 );
@@ -757,7 +895,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsSuccess = msg;
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     } catch (err) {
       logger.error('Remove Student From Course Error:', err.message);
       if (isJson) {
@@ -766,7 +904,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to remove student from course.';
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     }
   }
 );
@@ -802,7 +940,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsSuccess = msg;
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     } catch (err) {
       logger.error('Manual Deadline Check Error:', err.message);
       if (isJson) {
@@ -811,7 +949,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Deadline check failed.';
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     }
   }
 );
@@ -862,7 +1000,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsSuccess = msg;
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     } catch (err) {
       logger.error('Set Fee Deadline Error:', err.message);
       if (isJson) {
@@ -871,7 +1009,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to update fee deadline.';
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     }
   }
 );
@@ -923,7 +1061,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsSuccess = msg;
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     } catch (err) {
       logger.error('Send Fee Reminder Error:', err.message);
       if (isJson) {
@@ -932,7 +1070,7 @@ router.post(
       if (req.session) {
         req.session.financeStudentsErr = err.message || 'Failed to send fee reminder.';
       }
-      return res.redirect('/finance/students');
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
     }
   }
 );
@@ -957,6 +1095,7 @@ router.get(
         admins: false,
         teacherPanel: false,
         currentPage: 'reports',
+        breadcrumb: [{ label: 'Finance Portal', url: '/finance' }, { label: 'Finance Reports' }],
         report,
         courses: report.courses,
         filters: report.filters,
@@ -1029,6 +1168,7 @@ router.get(
         admins: false,
         teacherPanel: false,
         currentPage: 'audit',
+        breadcrumb: [{ label: 'Finance Portal', url: '/finance' }, { label: 'Audit Logs' }],
         logs: data.logs,
         summary: data.summary,
         filters: data.filters,

@@ -87,36 +87,57 @@
         <button type="button" class="menu-btn" onclick="toggleFinanceSidebar()" aria-label="Toggle navigation">
             <i class="fa-solid fa-bars"></i>
         </button>
-            <div class="d-none d-md-flex align-items-center gap-2"
-                style="font-size:13px;font-weight:700;color:var(--text);">
-                <i class="fa-solid fa-coins" style="color:var(--finance-mint);"></i>
-                <span>Finance &amp; Revenue Operations</span>
+        <div class="d-none d-md-flex align-items-center gap-2"
+            style="font-size:13px;font-weight:700;color:var(--text);">
+            <i class="fa-solid fa-coins" style="color:var(--finance-mint);"></i>
+            <span>Finance &amp; Revenue Operations</span>
+        </div>
+    </div>
+
+    <div class="topbar-right">
+        <label class="theme-toggle-wrap">
+            <span>🌙</span>
+            <input type="checkbox" id="themeSwitch" onchange="toggleTheme()">
+            <div class="theme-toggle-slider"></div>
+            <span>☀️</span>
+        </label>
+
+        <div class="profile-box">
+            <div class="finance-chip-avatar topbar-avatar">
+                {{#if sessionFinance.Name}}{{sessionFinance.Name.[0]}}{{else}}F{{/if}}
+            </div>
+            <div>
+                <strong>{{#if sessionFinance.Name}}{{sessionFinance.Name}}{{else}}Finance{{/if}}</strong>
+                <small>{{#if sessionFinance.Email}}{{sessionFinance.Email}}{{else}}Finance Portal{{/if}}</small>
             </div>
         </div>
-
-        <div class="topbar-right">
-            <label class="theme-toggle-wrap">
-                <span>🌙</span>
-                <input type="checkbox" id="themeSwitch" onchange="toggleTheme()">
-                <div class="theme-toggle-slider"></div>
-                <span>☀️</span>
-            </label>
-
-            <div class="profile-box">
-                <div class="finance-chip-avatar topbar-avatar">
-                    {{#if sessionFinance.Name}}{{sessionFinance.Name.[0]}}{{else}}F{{/if}}
-                </div>
-                <div>
-                    <strong>{{#if sessionFinance.Name}}{{sessionFinance.Name}}{{else}}Finance{{/if}}</strong>
-                    <small>{{#if sessionFinance.Email}}{{sessionFinance.Email}}{{else}}Finance Portal{{/if}}</small>
-                </div>
-            </div>
-        </div>
+    </div>
 </header>
+
+<!-- BREADCRUMB BAR (Conditional) -->
+{{#if breadcrumb}}
+<nav class="admin-breadcrumb-bar" aria-label="Breadcrumb navigation">
+    <ol class="admin-breadcrumb-list">
+        <li class="admin-breadcrumb-item">
+            <a href="/finance" title="Finance Dashboard"><i class="fa-solid fa-house"></i></a>
+        </li>
+        {{#each breadcrumb}}
+        <li class="admin-breadcrumb-separator"><i class="fa-solid fa-chevron-right"></i></li>
+        <li class="admin-breadcrumb-item {{#unless this.url}}active{{/unless}}">
+            {{#if this.url}}
+            <a href="{{this.url}}">{{this.label}}</a>
+            {{else}}
+            <span>{{this.label}}</span>
+            {{/if}}
+        </li>
+        {{/each}}
+    </ol>
+</nav>
+{{/if}}
 
 <style>
     :root {
-        --sidebar-width: 280px;
+        --sidebar-width: 270px;
         --finance-navy: #12314c;
         --finance-mint: #9fd5b2;
         --finance-yellow: #f6ed4a;
@@ -293,7 +314,7 @@
 
     .admin-topbar {
         position: fixed;
-        left: 280px;
+        left: var(--sidebar-width);
         right: 0;
         top: 0;
         height: 80px;
@@ -390,11 +411,65 @@
     }
 
     main {
-        margin-left: 280px;
-        padding-top: 100px;
+        margin-left: var(--sidebar-width);
+        padding-top: 96px;
         padding-left: 28px;
         padding-right: 28px;
-        padding-bottom: 30px;
+        padding-bottom: 36px;
+    }
+
+    /* Breadcrumb Bar */
+    .admin-breadcrumb-bar {
+        position: relative;
+        margin-left: var(--sidebar-width);
+        padding: 92px 28px 0;
+        z-index: 1000;
+    }
+
+    .admin-breadcrumb-bar~main,
+    body:has(.admin-breadcrumb-bar) main {
+        padding-top: 18px !important;
+    }
+
+    .admin-breadcrumb-list {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        list-style: none;
+        padding: 8px 16px;
+        margin: 0;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: 0 2px 8px -2px rgba(18, 49, 76, 0.06);
+        font-size: 13px;
+    }
+
+    .admin-breadcrumb-item a {
+        color: var(--muted);
+        text-decoration: none !important;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .admin-breadcrumb-item a:hover {
+        color: var(--brand);
+    }
+
+    .admin-breadcrumb-item.active span {
+        color: var(--text);
+        font-weight: 700;
+    }
+
+    .admin-breadcrumb-separator {
+        color: var(--muted);
+        font-size: 10px;
+        opacity: 0.65;
+        display: inline-flex;
+        align-items: center;
     }
 
     .sidebar-overlay {
@@ -402,6 +477,11 @@
     }
 
     @media(max-width:991px) {
+        .admin-breadcrumb-bar {
+            margin-left: 0;
+            padding: 88px 16px 0;
+        }
+
         .finance-sidebar {
             left: -300px;
         }

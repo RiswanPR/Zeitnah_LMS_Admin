@@ -1,9 +1,11 @@
 'use strict';
 
+const bcrypt = require('bcrypt');
 const { ObjectId } = require('mongodb');
 const db = require('../config/connection');
 const collection = require('../config/collections');
 const { escapeRegex } = require('./regex-helper');
+const usernameHelper = require('./username-helper');
 const {
   normalizePagination,
   buildPaginationMeta,
@@ -11,6 +13,8 @@ const {
 const emailService = require('./email-service');
 const auditHelper = require('./audit-helper');
 const logger = require('./logger');
+
+const SALT_ROUNDS = 10;
 
 const ALLOWED_PAYMENT_METHODS = new Set([
   'cash',
@@ -547,8 +551,14 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
 
     for (const student of batch) {
       const enrollments = Array.isArray(student.course) ? student.course : [];
-      const singleEnrollment = enrollments.length === 1;
-      const legacyPaid = singleEnrollment ? Math.max(0, roundCurrency(student.Paid_Amount || 0)) : 0;
+      const studentLedgers = existingLedgers.filter((l) => String(l.studentId) === String(student._id));
+      const alreadyTrackedPaid = studentLedgers
+        .filter((l) => l.removedFromCourse !== true)
+        .reduce((sum, l) => roundCurrency(sum + Math.max(0, roundCurrency(l.paidAmount || 0))), 0);
+      let remainingLegacyPaid = Math.max(
+        0,
+        roundCurrency(Math.max(0, roundCurrency(student.Paid_Amount || 0)) - alreadyTrackedPaid)
+      );
 
       for (const enrollment of enrollments) {
         const cIdStr = String(enrollment.courseId || '');
@@ -634,7 +644,8 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
           continue;
         }
 
-        const clampedPaid = Math.min(Math.max(0, roundCurrency(rawFee)), legacyPaid);
+        const clampedPaid = Math.min(Math.max(0, roundCurrency(rawFee)), remainingLegacyPaid);
+        remainingLegacyPaid = Math.max(0, roundCurrency(remainingLegacyPaid - clampedPaid));
         const balances = computeLedgerBalances({
           courseFee: rawFee,
           discount: 0,
@@ -807,7 +818,7 @@ const getStudentLedgers = async ({
     ledgerCol.countDocuments(query),
     ledgerCol
       .aggregate([
-        { $match: { removedFromCourse: { $ne: true } } },
+        ...(Object.keys(query).length ? [{ $match: query }] : []),
         {
           $group: {
             _id: null,
@@ -823,17 +834,41 @@ const getStudentLedgers = async ({
       .toArray(),
   ]);
 
+  // Enrich page ledgers with lightweight student contact/enrollment metadata
+  const pageStudentIds = [...new Set(docs.map((d) => d.studentId).filter((id) => id && ObjectId.isValid(id)).map((id) => new ObjectId(id)))];
+  const studentMetaMap = new Map();
+  if (pageStudentIds.length) {
+    const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
+    const metaDocs = await studentsCol
+      .find(
+        { _id: { $in: pageStudentIds } },
+        { projection: { Phone_Number: 1, username: 1, account_Status: 1, course: 1 } }
+      )
+      .toArray();
+    for (const sDoc of metaDocs) {
+      studentMetaMap.set(String(sDoc._id), sDoc);
+    }
+  }
+
   const rawStats = aggStats[0] || {};
   const ledgers = docs.map((d) => {
     const feeAccessDenied = Boolean(d.feeAccessDenied);
     const removedFromCourse = Boolean(d.removedFromCourse);
+    const sMeta = studentMetaMap.get(String(d.studentId));
+    const courseEnrollment = Array.isArray(sMeta?.course)
+      ? sMeta.course.find((c) => String(c.courseId) === String(d.courseId))
+      : null;
     return {
       _id: String(d._id),
       studentId: String(d.studentId),
       courseId: String(d.courseId),
       studentName: d.studentName || 'Student',
       studentEmail: d.studentEmail || '',
-      studentPhone: d.studentPhone || '',
+      studentPhone: d.studentPhone || String(sMeta?.Phone_Number || ''),
+      username: String(sMeta?.username || ''),
+      enrollmentStartDate: courseEnrollment?.Start_Date || null,
+      enrollmentEndDate: courseEnrollment?.End_Date || null,
+      enrollmentDuration: String(courseEnrollment?.duration || ''),
       courseName: d.courseName || 'Course',
       currency: d.currency || 'INR',
       courseFee: roundCurrency(d.courseFee || 0),
@@ -878,7 +913,8 @@ const getStudentLedgers = async ({
 };
 
 /**
- * Aggregate per-student fee summaries across all enrolled courses with filtering and pagination.
+ * True All-Students directory merged with per-student fee ledgers, filter-scoped KPIs, and pagination.
+ * Includes students with zero active courses as well as enrolled/removed students.
  */
 const getStudentsFeeSummary = async ({
   search = '',
@@ -889,9 +925,11 @@ const getStudentsFeeSummary = async ({
   page = 1,
   limit = 25,
 } = {}) => {
-  await syncStudentFeeLedgers({ courseId: courseId !== 'all' ? courseId : null });
+  const validCourseId = courseId && courseId !== 'all' && ObjectId.isValid(courseId) ? String(courseId) : null;
+  await syncStudentFeeLedgers({ courseId: validCourseId });
 
   const database = db.get();
+  const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
   const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
   const { page: safePage, limit: safeLimit, skip } = normalizePagination(
     { page, limit },
@@ -899,164 +937,266 @@ const getStudentsFeeSummary = async ({
   );
 
   const normalizedStatus = String(status || 'all').trim().toLowerCase();
-  const preMatch = {};
-  if (normalizedStatus === 'removed') {
-    preMatch.removedFromCourse = true;
-  } else if (!includeRemoved) {
-    preMatch.removedFromCourse = { $ne: true };
-  }
-  if (courseId && courseId !== 'all' && ObjectId.isValid(courseId)) {
-    preMatch.courseId = new ObjectId(courseId);
-  }
-
-  const cleanSearch = String(search || '').trim();
-  if (cleanSearch) {
-    const regex = new RegExp(escapeRegex(cleanSearch), 'i');
-    preMatch.$or = [
-      { studentName: regex },
-      { studentEmail: regex },
-      { studentPhone: regex },
-      { courseName: regex },
-    ];
-  }
-
-  const postMatch = {};
-  if (normalizedStatus === 'pending_fee') {
-    postMatch.totalPending = { $gt: 0 };
-  } else if (normalizedStatus === 'denied') {
-    postMatch.deniedCount = { $gt: 0 };
-  } else if (normalizedStatus !== 'all' && normalizedStatus !== 'removed' && ALLOWED_FEE_STATUSES.has(normalizedStatus)) {
-    postMatch.overallStatus = normalizedStatus;
-  }
-
   const normalizedAccess = String(access || 'all').trim().toLowerCase();
-  if (normalizedAccess === 'denied') {
-    postMatch.deniedCount = { $gt: 0 };
-  } else if (normalizedAccess === 'active') {
-    postMatch.deniedCount = 0;
+  const cleanSearch = String(search || '').trim();
+  const searchLower = cleanSearch.toLowerCase();
+
+  const ledgerMatch = {};
+  if (validCourseId) {
+    ledgerMatch.courseId = new ObjectId(validCourseId);
+  }
+  if (normalizedStatus === 'removed') {
+    ledgerMatch.removedFromCourse = true;
+  } else if (!includeRemoved) {
+    ledgerMatch.removedFromCourse = { $ne: true };
   }
 
-  const summaryPipeline = [
-    ...(Object.keys(preMatch).length ? [{ $match: preMatch }] : []),
-    {
-      $group: {
-        _id: '$studentId',
-        studentName: { $first: '$studentName' },
-        studentEmail: { $first: '$studentEmail' },
-        studentPhone: { $first: '$studentPhone' },
-        currency: { $first: { $ifNull: ['$currency', 'INR'] } },
-        coursesCount: { $sum: 1 },
-        totalBilled: { $sum: { $ifNull: ['$netFee', 0] } },
-        totalDiscount: { $sum: { $ifNull: ['$discount', 0] } },
-        totalPaid: { $sum: { $ifNull: ['$paidAmount', 0] } },
-        totalPending: { $sum: { $ifNull: ['$pendingAmount', 0] } },
-        deniedCount: { $sum: { $cond: [{ $eq: ['$feeAccessDenied', true] }, 1, 0] } },
-        paidCoursesCount: { $sum: { $cond: [{ $eq: ['$status', 'paid'] }, 1, 0] } },
-        earliestDeadline: { $min: { $ifNull: ['$feeDeadline', '$dueDate'] } },
-        updatedAt: { $max: '$updatedAt' },
-        courseSummaries: {
-          $push: {
-            ledgerId: { $toString: '$_id' },
-            courseId: { $toString: '$courseId' },
-            courseName: '$courseName',
-            currency: { $ifNull: ['$currency', 'INR'] },
-            netFee: { $ifNull: ['$netFee', 0] },
-            paidAmount: { $ifNull: ['$paidAmount', 0] },
-            pendingAmount: { $ifNull: ['$pendingAmount', 0] },
-            status: '$status',
-            feeAccessDenied: { $ifNull: ['$feeAccessDenied', false] },
-          },
-        },
+  const allMatchingLedgers = await ledgerCol
+    .find(ledgerMatch, {
+      projection: {
+        studentId: 1,
+        courseId: 1,
+        studentName: 1,
+        studentEmail: 1,
+        studentPhone: 1,
+        courseName: 1,
+        currency: 1,
+        courseFee: 1,
+        discount: 1,
+        netFee: 1,
+        paidAmount: 1,
+        pendingAmount: 1,
+        status: 1,
+        feeAccessDenied: 1,
+        removedFromCourse: 1,
+        feeDeadline: 1,
+        dueDate: 1,
+        payments: 1,
+        updatedAt: 1,
       },
-    },
-    {
-      $addFields: {
-        overallStatus: {
-          $cond: [
-            { $lte: ['$totalPending', 0] },
-            'paid',
-            { $cond: [{ $gt: ['$totalPaid', 0] }, 'partial', 'pending'] },
-          ],
-        },
+    })
+    .toArray();
+
+  // Also count removed courses per student when not explicitly viewing removed-only
+  const removedCountMap = new Map();
+  if (normalizedStatus !== 'removed') {
+    const removedMatch = {
+      removedFromCourse: true,
+      ...(validCourseId ? { courseId: new ObjectId(validCourseId) } : {}),
+    };
+    const removedDocs = await ledgerCol
+      .find(removedMatch, { projection: { studentId: 1 } })
+      .toArray();
+    for (const rd of removedDocs) {
+      const k = String(rd.studentId);
+      removedCountMap.set(k, (removedCountMap.get(k) || 0) + 1);
+    }
+  }
+
+  const ledgersByStudent = new Map();
+  const ledgerStudentObjectIds = [];
+  const seenLedgerStudentIdStrs = new Set();
+
+  for (const l of allMatchingLedgers) {
+    const sKey = String(l.studentId);
+    if (!ledgersByStudent.has(sKey)) {
+      ledgersByStudent.set(sKey, []);
+    }
+    ledgersByStudent.get(sKey).push(l);
+    if (l.studentId && ObjectId.isValid(l.studentId) && !seenLedgerStudentIdStrs.has(sKey)) {
+      seenLedgerStudentIdStrs.add(sKey);
+      ledgerStudentObjectIds.push(new ObjectId(l.studentId));
+    }
+  }
+
+  const directoryQuery = {
+    'account_Status.isDeleted': { $ne: true },
+    $or: [
+      { primaryRole: 'STUDENT' },
+      { primaryRole: { $exists: false }, role: 'student' },
+      { course: { $exists: true, $not: { $size: 0 } } },
+      ...(ledgerStudentObjectIds.length ? [{ _id: { $in: ledgerStudentObjectIds } }] : []),
+    ],
+  };
+
+  const directoryStudents = await studentsCol
+    .find(directoryQuery, {
+      projection: {
+        Name: 1,
+        name: 1,
+        email: 1,
+        Email: 1,
+        Phone_Number: 1,
+        username: 1,
+        account_Status: 1,
+        course: 1,
+        Start_Date: 1,
+        End_Date: 1,
+        Duration: 1,
+        createdAt: 1,
+        updatedAt: 1,
       },
-    },
-    ...(Object.keys(postMatch).length ? [{ $match: postMatch }] : []),
-    { $sort: { totalPending: -1, updatedAt: -1, _id: -1 } },
-    {
-      $facet: {
-        rows: [{ $skip: skip }, { $limit: safeLimit }],
-        totalCount: [{ $count: 'count' }],
-      },
-    },
-  ];
+    })
+    .toArray();
 
-  const [facetResult, globalAggStats] = await Promise.all([
-    ledgerCol.aggregate(summaryPipeline).toArray(),
-    ledgerCol
-      .aggregate([
-        { $match: { removedFromCourse: { $ne: true } } },
-        {
-          $group: {
-            _id: null,
-            totalCollected: { $sum: { $ifNull: ['$paidAmount', 0] } },
-            totalPending: { $sum: { $ifNull: ['$pendingAmount', 0] } },
-            paidCount: { $sum: { $cond: [{ $eq: ['$status', 'paid'] }, 1, 0] } },
-            partialCount: { $sum: { $cond: [{ $eq: ['$status', 'partial'] }, 1, 0] } },
-            pendingCount: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
-            deniedCount: { $sum: { $cond: [{ $eq: ['$feeAccessDenied', true] }, 1, 0] } },
-          },
-        },
-      ])
-      .toArray(),
-  ]);
+  const directoryById = new Map(directoryStudents.map((s) => [String(s._id), s]));
 
-  const facetDoc = facetResult[0] || {};
-  const rows = Array.isArray(facetDoc.rows) ? facetDoc.rows : [];
-  const total = facetDoc.totalCount?.[0]?.count || 0;
-  const rawStats = globalAggStats[0] || {};
+  // Include any orphaned ledger studentIds not in directoryStudents cleanly
+  const combinedKeys = new Set([...directoryById.keys(), ...ledgersByStudent.keys()]);
+  const summaries = [];
 
-  const students = rows.map((row) => ({
-    studentId: String(row._id),
-    studentName: row.studentName || 'Student',
-    studentEmail: row.studentEmail || '',
-    studentPhone: row.studentPhone || '',
-    currency: String(row.currency || 'INR').toUpperCase(),
-    coursesCount: row.coursesCount || 0,
-    paidCoursesCount: row.paidCoursesCount || 0,
-    totalBilled: roundCurrency(row.totalBilled || 0),
-    totalDiscount: roundCurrency(row.totalDiscount || 0),
-    totalPaid: roundCurrency(row.totalPaid || 0),
-    totalPending: roundCurrency(row.totalPending || 0),
-    deniedCount: row.deniedCount || 0,
-    earliestDeadline: row.earliestDeadline || null,
-    overallStatus: row.overallStatus || computeFeeStatus(row.totalBilled || 0, row.totalPaid || 0, row.totalPending || 0),
-    updatedAt: row.updatedAt || null,
-    courseSummaries: Array.isArray(row.courseSummaries)
-      ? row.courseSummaries.map((c) => ({
-        ledgerId: String(c.ledgerId || ''),
-        courseId: String(c.courseId || ''),
-        courseName: c.courseName || 'Course',
-        currency: String(c.currency || row.currency || 'INR').toUpperCase(),
-        netFee: roundCurrency(c.netFee || 0),
-        paidAmount: roundCurrency(c.paidAmount || 0),
-        pendingAmount: roundCurrency(c.pendingAmount || 0),
-        status: c.status || 'pending',
-        feeAccessDenied: Boolean(c.feeAccessDenied),
-      }))
-      : [],
-  }));
+  for (const sIdStr of combinedKeys) {
+    const sDoc = directoryById.get(sIdStr) || null;
+    const studentLedgers = ledgersByStudent.get(sIdStr) || [];
+
+    // When courseId is selected, skip students without a ledger in that course
+    if (validCourseId && studentLedgers.length === 0) continue;
+
+    let totalBilled = 0;
+    let totalDiscount = 0;
+    let totalPaid = 0;
+    let totalPending = 0;
+    let deniedCount = 0;
+    let paidCoursesCount = 0;
+    let earliestDeadline = null;
+    let latestUpdated = sDoc?.updatedAt || sDoc?.createdAt || null;
+
+    const courseSummaries = studentLedgers.map((l) => {
+      const netFee = roundCurrency(l.netFee ?? Math.max(0, (l.courseFee || 0) - (l.discount || 0)));
+      const discount = roundCurrency(l.discount || 0);
+      const paidAmount = roundCurrency(l.paidAmount || 0);
+      const pendingAmount = roundCurrency(l.pendingAmount || 0);
+      const lStatus = l.status || computeFeeStatus(netFee, paidAmount, pendingAmount);
+      const denied = Boolean(l.feeAccessDenied);
+      const dl = l.feeDeadline || l.dueDate || null;
+
+      totalBilled = roundCurrency(totalBilled + netFee);
+      totalDiscount = roundCurrency(totalDiscount + discount);
+      totalPaid = roundCurrency(totalPaid + paidAmount);
+      totalPending = roundCurrency(totalPending + pendingAmount);
+      if (denied) deniedCount += 1;
+      if (lStatus === 'paid') paidCoursesCount += 1;
+      if (dl && (!earliestDeadline || new Date(dl) < new Date(earliestDeadline))) {
+        earliestDeadline = dl;
+      }
+      if (l.updatedAt && (!latestUpdated || new Date(l.updatedAt) > new Date(latestUpdated))) {
+        latestUpdated = l.updatedAt;
+      }
+
+      return {
+        ledgerId: String(l._id),
+        courseId: String(l.courseId),
+        courseName: l.courseName || 'Course',
+        currency: String(l.currency || 'INR').toUpperCase(),
+        courseFee: roundCurrency(l.courseFee || 0),
+        discount,
+        netFee,
+        paidAmount,
+        pendingAmount,
+        paymentCount: Array.isArray(l.payments) ? l.payments.length : 0,
+        status: lStatus,
+        feeAccessDenied: denied,
+      };
+    });
+
+    const coursesCount = courseSummaries.length;
+    const removedCoursesCount = removedCountMap.get(sIdStr) || (normalizedStatus === 'removed' ? coursesCount : 0);
+    const overallStatus = coursesCount === 0
+      ? 'no_courses'
+      : (normalizedStatus === 'removed'
+        ? 'removed'
+        : computeFeeStatus(totalBilled, totalPaid, totalPending));
+
+    const firstLedger = studentLedgers[0] || {};
+    const studentName = String(sDoc?.Name || sDoc?.name || firstLedger.studentName || 'Student').trim();
+    const studentEmail = String(sDoc?.email || sDoc?.Email || firstLedger.studentEmail || '').trim().toLowerCase();
+    const studentPhone = String(sDoc?.Phone_Number || firstLedger.studentPhone || '').trim();
+    const username = String(sDoc?.username || '').trim();
+    const currency = String(firstLedger.currency || 'INR').toUpperCase();
+    const accountActive = sDoc ? (!sDoc.account_Status?.isBlocked && sDoc.account_Status?.isActive !== false) : true;
+    const accountVerified = sDoc ? Boolean(sDoc.account_Status?.isVerified) : false;
+
+    // Apply search filter across identity + courses
+    if (searchLower) {
+      const courseNames = courseSummaries.map((c) => c.courseName.toLowerCase()).join(' ');
+      const haystack = `${studentName} ${studentEmail} ${studentPhone} ${username} ${courseNames}`.toLowerCase();
+      if (!haystack.includes(searchLower)) continue;
+    }
+
+    // Apply status filter
+    if (normalizedStatus === 'pending_fee' && totalPending <= 0) continue;
+    if (normalizedStatus === 'denied' && deniedCount <= 0) continue;
+    if (normalizedStatus === 'no_courses' && coursesCount !== 0) continue;
+    if (normalizedStatus === 'removed' && coursesCount === 0) continue;
+    if (ALLOWED_FEE_STATUSES.has(normalizedStatus) && overallStatus !== normalizedStatus) continue;
+
+    // Apply access filter
+    if (normalizedAccess === 'denied' && deniedCount <= 0) continue;
+    if (normalizedAccess === 'active' && (deniedCount > 0 || !accountActive)) continue;
+
+    summaries.push({
+      studentId: sIdStr,
+      studentName,
+      studentEmail,
+      studentPhone,
+      username,
+      accountActive,
+      accountVerified,
+      startDate: sDoc?.Start_Date || null,
+      endDate: sDoc?.End_Date || null,
+      duration: String(sDoc?.Duration || '').trim(),
+      currency,
+      coursesCount,
+      removedCoursesCount,
+      paidCoursesCount,
+      totalBilled,
+      totalDiscount,
+      totalPaid,
+      totalPending,
+      deniedCount,
+      earliestDeadline,
+      overallStatus,
+      updatedAt: latestUpdated,
+      courseSummaries,
+    });
+  }
+
+  // Sort: pending dues descending, then courses count descending, then recently updated
+  summaries.sort((a, b) => {
+    if (b.totalPending !== a.totalPending) return b.totalPending - a.totalPending;
+    if (b.coursesCount !== a.coursesCount) return b.coursesCount - a.coursesCount;
+    const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+    const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+    return tb - ta;
+  });
+
+  // Compute filter-scoped stats across all matched summaries
+  const scopedStats = {
+    totalStudents: summaries.length,
+    totalCollected: 0,
+    totalPending: 0,
+    paidCount: 0,
+    partialCount: 0,
+    pendingCount: 0,
+    deniedCount: 0,
+    noCoursesCount: 0,
+  };
+  for (const s of summaries) {
+    scopedStats.totalCollected = roundCurrency(scopedStats.totalCollected + s.totalPaid);
+    scopedStats.totalPending = roundCurrency(scopedStats.totalPending + s.totalPending);
+    if (s.overallStatus === 'paid') scopedStats.paidCount += 1;
+    else if (s.overallStatus === 'partial') scopedStats.partialCount += 1;
+    else if (s.overallStatus === 'pending') scopedStats.pendingCount += 1;
+    else if (s.overallStatus === 'no_courses') scopedStats.noCoursesCount += 1;
+    if (s.deniedCount > 0) scopedStats.deniedCount += 1;
+  }
+
+  const total = summaries.length;
+  const students = summaries.slice(skip, skip + safeLimit);
 
   return {
     students,
-    stats: {
-      totalStudents: total,
-      totalCollected: roundCurrency(rawStats.totalCollected || 0),
-      totalPending: roundCurrency(rawStats.totalPending || 0),
-      paidCount: rawStats.paidCount || 0,
-      partialCount: rawStats.partialCount || 0,
-      pendingCount: rawStats.pendingCount || 0,
-      deniedCount: rawStats.deniedCount || 0,
-    },
+    stats: scopedStats,
     pagination: buildPaginationMeta(safePage, safeLimit, total),
   };
 };
@@ -1154,11 +1294,7 @@ const recordStudentPayment = async (ledgerId, { amount, method = 'cash', referen
     );
 
     if (updated.studentId && ObjectId.isValid(updated.studentId)) {
-      await studentsCol.updateOne(
-        { _id: new ObjectId(updated.studentId) },
-        { $inc: { Paid_Amount: paymentAmount }, $set: { updatedAt: now } },
-        sessionOpt
-      );
+      await reconcileStudentPaidAmount(updated.studentId, sessionOpt);
     }
 
     return {
@@ -1175,6 +1311,540 @@ const recordStudentPayment = async (ledgerId, { amount, method = 'cash', referen
       status: nextStatus,
     };
   });
+};
+
+/**
+ * Reconcile `STUDENTS_COLLECTION.Paid_Amount` directly from the sum of `paidAmount`
+ * across all active (`removedFromCourse !== true`) fee ledgers for a student.
+ */
+const reconcileStudentPaidAmount = async (studentId, sessionOpt = {}) => {
+  if (!ObjectId.isValid(studentId)) return 0;
+
+  const database = db.get();
+  const sId = new ObjectId(studentId);
+  const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
+  const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
+
+  const activeLedgers = await ledgerCol
+    .find(
+      { studentId: sId, removedFromCourse: { $ne: true } },
+      { projection: { paidAmount: 1 }, ...sessionOpt }
+    )
+    .toArray();
+
+  const totalPaid = roundCurrency(
+    activeLedgers.reduce((sum, l) => sum + Math.max(0, roundCurrency(l.paidAmount || 0)), 0)
+  );
+
+  await studentsCol.updateOne(
+    { _id: sId },
+    {
+      $set: {
+        Paid_Amount: totalPaid,
+        updatedAt: new Date(),
+      },
+    },
+    sessionOpt
+  );
+
+  return totalPaid;
+};
+
+const parseEnrollmentDates = (startRaw, endRaw, { defaultStart = new Date(), allowPreserve = false } = {}) => {
+  const hasStart = startRaw !== undefined && startRaw !== null && String(startRaw).trim() !== '';
+  const hasEnd = endRaw !== undefined && endRaw !== null && String(endRaw).trim() !== '';
+
+  if (!hasStart && !hasEnd) {
+    if (allowPreserve) return null;
+    const startDate = new Date(defaultStart);
+    const endDate = new Date(startDate.getTime() + 365 * 24 * 60 * 60 * 1000);
+    return { startDate, endDate };
+  }
+
+  if (hasStart !== hasEnd) {
+    throw new Error('Please provide both Start Date and End Date.');
+  }
+
+  const startDate = new Date(String(startRaw).trim());
+  const endDate = new Date(String(endRaw).trim());
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) {
+    throw new Error('Invalid course date range. End date must be on or after start date.');
+  }
+
+  return { startDate, endDate };
+};
+
+const buildFinanceCourseEnrollment = (course, dates, duration, existingCourse = null) => {
+  const totalClasses = (course.chapters || []).reduce(
+    (total, chapter) => total + (chapter.classes || []).length,
+    0
+  );
+  const previousProgress = existingCourse?.learningProgress || {};
+  const watchedClasses = Math.min(Number(previousProgress.watchedClasses) || 0, totalClasses);
+  const completionPercent = totalClasses ? Math.round((watchedClasses / totalClasses) * 100) : 0;
+  const canonicalFee = resolveCourseFee(course);
+
+  return {
+    courseId: course._id.toString(),
+    courseName: course.name || existingCourse?.courseName || 'Course',
+    courseFee: canonicalFee,
+    Start_Date: dates.startDate,
+    End_Date: dates.endDate,
+    duration: String(duration || course.duration || existingCourse?.duration || '').trim(),
+    learningProgress: {
+      totalClasses,
+      watchedClasses,
+      completionPercent,
+      streak: Number(previousProgress.streak) || 0,
+      averageWatchTime: previousProgress.averageWatchTime || '0 mins',
+      certificateEligible: completionPercent >= 90,
+    },
+  };
+};
+
+/**
+ * Create a new student or enroll an existing student into a course from the Finance Panel
+ * with validated fee breakdown (courseFee, discount, paidAmount, pendingAmount).
+ */
+const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
+  const name = String(payload.Name || payload.name || '').trim().slice(0, 120);
+  const email = String(payload.email || payload.Email || '').trim().toLowerCase();
+  const phone = String(payload.Phone_Number ?? payload.phone ?? '').trim().slice(0, 30);
+  const courseId = String(payload.courseId || '').trim();
+  const rawPassword = String(payload.Password ?? payload.password ?? '').trim();
+  const rawMethod = String(payload.method ?? payload.paymentMethod ?? 'cash').trim().toLowerCase();
+  const reference = String(payload.reference || '').trim().slice(0, 100);
+  const note = String(payload.note || '').trim().slice(0, 300);
+  const discountNote = String(payload.discountNote || '').trim().slice(0, 300);
+  const sendWelcomeEmail =
+    payload.sendWelcomeEmail === true ||
+    payload.sendWelcomeEmail === 'true' ||
+    payload.sendWelcomeEmail === 'on' ||
+    payload.sendWelcomeEmail === '1';
+
+  if (name.length < 2) {
+    throw new Error('Student full name is required (minimum 2 characters).');
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('A valid student email address is required.');
+  }
+  if (!ObjectId.isValid(courseId)) {
+    throw new Error('Please select a valid course.');
+  }
+  if (rawPassword && rawPassword.length < 6) {
+    throw new Error('Password must be at least 6 characters long.');
+  }
+
+  const normalizedMethod = rawMethod || 'cash';
+  if (!ALLOWED_PAYMENT_METHODS.has(normalizedMethod)) {
+    throw new Error('Invalid payment method.');
+  }
+
+  const dates = parseEnrollmentDates(payload.Start_Date ?? payload.startDate, payload.End_Date ?? payload.endDate);
+  const database = db.get();
+  const coursesCol = database.collection(collection.COURSE_COLLECTION);
+  const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
+  const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
+  const cId = new ObjectId(courseId);
+
+  const course = await coursesCol.findOne({ _id: cId });
+  if (!course) {
+    throw new Error('Selected course was not found.');
+  }
+
+  const courseFee = resolveCourseFee(course);
+  const currency = String(course.currency || 'INR').toUpperCase();
+  const rawDiscount = payload.discount === undefined || payload.discount === null || payload.discount === ''
+    ? 0
+    : Number(payload.discount);
+  const rawPaid = payload.paidAmount === undefined || payload.paidAmount === null || payload.paidAmount === ''
+    ? 0
+    : Number(payload.paidAmount);
+
+  if (!Number.isFinite(rawDiscount) || rawDiscount < 0) {
+    throw new Error('Discount amount cannot be negative.');
+  }
+  const cleanDiscount = roundCurrency(rawDiscount);
+  if (cleanDiscount > courseFee) {
+    throw new Error(`Discount (${cleanDiscount}) cannot exceed the course fee (${courseFee}).`);
+  }
+
+  const netFee = Math.max(0, roundCurrency(courseFee - cleanDiscount));
+  if (!Number.isFinite(rawPaid) || rawPaid < 0) {
+    throw new Error('Initial paid amount cannot be negative.');
+  }
+  const cleanPaidInput = roundCurrency(rawPaid);
+  if (cleanPaidInput > netFee) {
+    throw new Error(`Initial paid amount (${cleanPaidInput}) cannot exceed net payable fee (${netFee}).`);
+  }
+
+  const duration = String(payload.Duration ?? payload.duration ?? course.duration ?? '').trim().slice(0, 60);
+  const existingStudent = await studentsCol.findOne({ email });
+  const hashedPassword = rawPassword ? await bcrypt.hash(rawPassword, SALT_ROUNDS) : null;
+  const generatedUsername = existingStudent
+    ? null
+    : await usernameHelper.generateUsernameForUser({ name, email });
+
+  const now = new Date();
+  const actorId = actor?._id ? String(actor._id) : null;
+  const actorName = String(actor?.name || actor?.Name || 'Finance');
+  const actorEmail = String(actor?.email || actor?.Email || '');
+
+  const txResult = await runWithOptionalTransaction(async (session) => {
+    const sessionOpt = session ? { session } : {};
+    let studentDoc = existingStudent
+      ? await studentsCol.findOne({ _id: existingStudent._id }, sessionOpt)
+      : await studentsCol.findOne({ email }, sessionOpt);
+
+    let isNewStudent = false;
+    let studentIdObj;
+
+    if (studentDoc) {
+      studentIdObj = studentDoc._id;
+      const existingCourses = Array.isArray(studentDoc.course) ? studentDoc.course : [];
+      const enrollmentMap = new Map(existingCourses.map((item) => [String(item.courseId), item]));
+      enrollmentMap.set(
+        course._id.toString(),
+        buildFinanceCourseEnrollment(course, dates, duration, enrollmentMap.get(course._id.toString()))
+      );
+      const existingPackages = Array.isArray(studentDoc.package) ? studentDoc.package.map(String) : [];
+      const mergedPackages = [...new Set([...existingPackages, course._id.toString()])];
+
+      const updateFields = {
+        Name: name,
+        name,
+        Phone_Number: phone || studentDoc.Phone_Number || '',
+        Start_Date: studentDoc.Start_Date || dates.startDate,
+        End_Date:
+          studentDoc.End_Date && new Date(studentDoc.End_Date) > dates.endDate
+            ? studentDoc.End_Date
+            : dates.endDate,
+        Duration: duration || studentDoc.Duration || '',
+        package: mergedPackages,
+        course: [...enrollmentMap.values()],
+        status: true,
+        'account_Status.isVerified': studentDoc.account_Status?.isVerified ?? true,
+        'account_Status.isActive': true,
+        'account_Status.isBlocked': false,
+        'account_Status.isDeleted': false,
+        'account_Status.lastSeen': studentDoc.account_Status?.lastSeen || now,
+        updatedAt: now,
+      };
+      if (!studentDoc.primaryRole) {
+        updateFields.primaryRole = studentDoc.role ? String(studentDoc.role).toUpperCase() : 'STUDENT';
+        updateFields.role = String(studentDoc.role || 'student').toLowerCase();
+      }
+      if (hashedPassword) {
+        updateFields.Password = hashedPassword;
+      }
+
+      await studentsCol.updateOne({ _id: studentIdObj }, { $set: updateFields }, sessionOpt);
+    } else {
+      isNewStudent = true;
+      const enrollmentEntry = buildFinanceCourseEnrollment(course, dates, duration, null);
+      const newStudentDoc = {
+        Name: name,
+        name,
+        email,
+        Phone_Number: phone,
+        Paid_Amount: cleanPaidInput,
+        Start_Date: dates.startDate,
+        End_Date: dates.endDate,
+        Duration: duration,
+        package: [course._id.toString()],
+        course: [enrollmentEntry],
+        status: dates.endDate >= now,
+        primaryRole: 'STUDENT',
+        role: 'student',
+        username: generatedUsername,
+        usernameClaimed: false,
+        usernameChangedAt: now,
+        account_Status: {
+          isVerified: true,
+          isActive: true,
+          lastSeen: now,
+          isBlocked: false,
+          isDeleted: false,
+        },
+        createdAt: now,
+        updatedAt: now,
+        ...(hashedPassword ? { Password: hashedPassword } : {}),
+      };
+      const insertRes = await studentsCol.insertOne(newStudentDoc, sessionOpt);
+      studentIdObj = insertRes.insertedId;
+    }
+
+    const existingLedger = await ledgerCol.findOne(
+      { studentId: studentIdObj, courseId: cId },
+      sessionOpt
+    );
+
+    if (existingLedger && existingLedger.removedFromCourse !== true) {
+      throw new Error('This student is already actively enrolled in the selected course.');
+    }
+
+    let ledgerIdStr = '';
+    let reactivated = false;
+    let finalPaidAmount = cleanPaidInput;
+    let finalBalances;
+
+    if (existingLedger && existingLedger.removedFromCourse === true) {
+      reactivated = true;
+      const priorPaid = Math.max(0, roundCurrency(existingLedger.paidAmount || 0));
+      const maxAdditionalPaid = Math.max(0, roundCurrency(netFee - priorPaid));
+      if (cleanPaidInput > maxAdditionalPaid) {
+        throw new Error(
+          `Initial payment (${cleanPaidInput}) exceeds remaining net fee (${maxAdditionalPaid}) after prior recorded payments (${priorPaid}).`
+        );
+      }
+      finalPaidAmount = roundCurrency(priorPaid + cleanPaidInput);
+      finalBalances = computeLedgerBalances({
+        courseFee,
+        discount: cleanDiscount,
+        paidAmount: finalPaidAmount,
+      });
+
+      const paymentEntry = cleanPaidInput > 0
+        ? {
+          _id: new ObjectId(),
+          amount: cleanPaidInput,
+          method: normalizedMethod,
+          reference,
+          note: note || 'Initial payment on finance re-enrollment',
+          paidAt: now,
+          recordedBy: actorId,
+          recordedByName: actorName,
+          recordedByEmail: actorEmail,
+        }
+        : null;
+
+      const reactivateUpdate = {
+        $set: {
+          studentName: name,
+          studentEmail: email,
+          studentPhone: phone || studentDoc?.Phone_Number || '',
+          courseName: course.name || 'Course',
+          currency,
+          courseFee: finalBalances.courseFee,
+          discount: finalBalances.discount,
+          netFee: finalBalances.netFee,
+          paidAmount: finalBalances.paidAmount,
+          pendingAmount: finalBalances.pendingAmount,
+          status: finalBalances.status,
+          discountNote: discountNote || existingLedger.discountNote || '',
+          removedFromCourse: false,
+          accessStatus: 'active',
+          feeAccessDenied: false,
+          feeAccessReason: '',
+          removalReason: '',
+          removedAt: null,
+          removedBy: null,
+          removedByName: '',
+          removedByEmail: '',
+          autoDeniedAt: null,
+          feeDeadline: finalBalances.pendingAmount > 0 ? (course.feeDeadline || null) : null,
+          autoDenyOnDeadline: Boolean(
+            finalBalances.pendingAmount > 0 && course.feeDeadline && course.autoDenyOnDeadline
+          ),
+          reenrolledAt: now,
+          updatedAt: now,
+          ...(paymentEntry ? { lastPaymentAt: now } : {}),
+        },
+        $push: {
+          ...(paymentEntry ? { payments: paymentEntry } : {}),
+          accessHistory: {
+            $each: [
+              {
+                denied: false,
+                accessStatus: 'reenrolled',
+                reason: 'Re-enrolled via Finance Panel.',
+                updatedBy: actorId,
+                updatedByEmail: actorEmail,
+                updatedAt: now,
+              },
+            ],
+            $slice: -25,
+          },
+        },
+      };
+
+      await ledgerCol.updateOne({ _id: existingLedger._id }, reactivateUpdate, sessionOpt);
+      ledgerIdStr = existingLedger._id.toString();
+    } else {
+      finalBalances = computeLedgerBalances({
+        courseFee,
+        discount: cleanDiscount,
+        paidAmount: cleanPaidInput,
+      });
+
+      const initialPayments = cleanPaidInput > 0
+        ? [
+          {
+            _id: new ObjectId(),
+            amount: cleanPaidInput,
+            method: normalizedMethod,
+            reference,
+            note: note || 'Initial enrollment payment',
+            paidAt: now,
+            recordedBy: actorId,
+            recordedByName: actorName,
+            recordedByEmail: actorEmail,
+          },
+        ]
+        : [];
+
+      const ledgerDoc = {
+        studentId: studentIdObj,
+        courseId: cId,
+        studentName: name,
+        studentEmail: email,
+        studentPhone: phone || studentDoc?.Phone_Number || '',
+        courseName: course.name || 'Course',
+        currency,
+        courseFee: finalBalances.courseFee,
+        discount: finalBalances.discount,
+        netFee: finalBalances.netFee,
+        paidAmount: finalBalances.paidAmount,
+        pendingAmount: finalBalances.pendingAmount,
+        status: finalBalances.status,
+        discountNote,
+        removedFromCourse: false,
+        feeAccessDenied: false,
+        accessStatus: 'active',
+        feeAccessReason: '',
+        feeDeadline: finalBalances.pendingAmount > 0 ? (course.feeDeadline || null) : null,
+        autoDenyOnDeadline: Boolean(
+          finalBalances.pendingAmount > 0 && course.feeDeadline && course.autoDenyOnDeadline
+        ),
+        payments: initialPayments,
+        createdBy: actorId,
+        createdByEmail: actorEmail,
+        createdAt: now,
+        updatedAt: now,
+        ...(cleanPaidInput > 0 ? { lastPaymentAt: now } : {}),
+      };
+
+      const ledgerInsertRes = await ledgerCol.insertOne(ledgerDoc, sessionOpt);
+      ledgerIdStr = ledgerInsertRes.insertedId.toString();
+    }
+
+    const totalPaidAcrossCourses = await reconcileStudentPaidAmount(studentIdObj.toString(), sessionOpt);
+
+    return {
+      studentId: studentIdObj.toString(),
+      ledgerId: ledgerIdStr,
+      isNewStudent,
+      reactivated,
+      studentName: name,
+      studentEmail: email,
+      courseId: cId.toString(),
+      courseName: course.name || 'Course',
+      currency,
+      courseFee: finalBalances.courseFee,
+      discount: finalBalances.discount,
+      netFee: finalBalances.netFee,
+      paidAmount: finalBalances.paidAmount,
+      pendingAmount: finalBalances.pendingAmount,
+      status: finalBalances.status,
+      totalPaidAcrossCourses,
+    };
+  });
+
+  if (sendWelcomeEmail && emailService) {
+    try {
+      if (txResult.isNewStudent && typeof emailService.sendWelcomeEmail === 'function') {
+        await emailService.sendWelcomeEmail({ Name: name, name, email });
+      }
+      if (typeof emailService.sendCourseAssignedEmail === 'function') {
+        await emailService.sendCourseAssignedEmail(
+          { Name: name, name, email },
+          [{ name: course.name || 'Course' }]
+        );
+      }
+    } catch (emailErr) {
+      logger.warn('[FinanceLedger] Enrollment email dispatch warning:', emailErr.message);
+    }
+  }
+
+  return txResult;
+};
+
+/**
+ * Update student contact/enrollment metadata cleanly from the Finance Panel
+ * across `STUDENTS_COLLECTION` and `STUDENT_FEES_COLLECTION` without altering fee balances.
+ */
+const updateFinanceStudentEnrollment = async (studentId, payload = {}, actor = null) => {
+  if (!ObjectId.isValid(studentId)) {
+    throw new Error('Invalid student identifier.');
+  }
+
+  const database = db.get();
+  const sId = new ObjectId(studentId);
+  const studentsCol = database.collection(collection.STUDENTS_COLLECTION);
+  const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
+
+  const existing = await studentsCol.findOne({ _id: sId });
+  if (!existing) {
+    throw new Error('Student record not found.');
+  }
+
+  const nextName = String(payload.Name ?? payload.name ?? existing.Name ?? existing.name ?? '').trim().slice(0, 120);
+  if (nextName.length < 2) {
+    throw new Error('Student full name must be at least 2 characters.');
+  }
+
+  const nextPhone = payload.Phone_Number !== undefined || payload.phone !== undefined
+    ? String(payload.Phone_Number ?? payload.phone ?? '').trim().slice(0, 30)
+    : String(existing.Phone_Number || '').trim();
+  const nextDuration = payload.Duration !== undefined || payload.duration !== undefined
+    ? String(payload.Duration ?? payload.duration ?? '').trim().slice(0, 60)
+    : String(existing.Duration || '').trim();
+
+  const parsedDates = parseEnrollmentDates(
+    payload.Start_Date ?? payload.startDate,
+    payload.End_Date ?? payload.endDate,
+    { allowPreserve: true }
+  );
+
+  const now = new Date();
+  const setStudent = {
+    Name: nextName,
+    name: nextName,
+    Phone_Number: nextPhone,
+    Duration: nextDuration,
+    updatedAt: now,
+    updatedByFinance: actor?._id ? String(actor._id) : null,
+  };
+
+  if (parsedDates) {
+    setStudent.Start_Date = parsedDates.startDate;
+    setStudent.End_Date = parsedDates.endDate;
+    setStudent.status = parsedDates.endDate >= now;
+  }
+
+  await studentsCol.updateOne({ _id: sId }, { $set: setStudent });
+
+  const ledgerSyncRes = await ledgerCol.updateMany(
+    { studentId: sId },
+    {
+      $set: {
+        studentName: nextName,
+        studentPhone: nextPhone,
+        updatedAt: now,
+      },
+    }
+  );
+
+  return {
+    studentId: sId.toString(),
+    studentName: nextName,
+    studentEmail: String(existing.email || existing.Email || '').trim().toLowerCase(),
+    studentPhone: nextPhone,
+    startDate: setStudent.Start_Date || existing.Start_Date || null,
+    endDate: setStudent.End_Date || existing.End_Date || null,
+    duration: nextDuration,
+    updatedLedgersCount: ledgerSyncRes?.modifiedCount || 0,
+  };
 };
 
 /**
@@ -1897,16 +2567,16 @@ const setCourseFeeDeadlines = async (
 
   const ledgerFilter = parsedDeadline
     ? {
-        courseId: cId,
-        removedFromCourse: { $ne: true },
-        status: { $ne: 'paid' },
-        pendingAmount: { $gt: 0 },
-      }
+      courseId: cId,
+      removedFromCourse: { $ne: true },
+      status: { $ne: 'paid' },
+      pendingAmount: { $gt: 0 },
+    }
     : {
-        courseId: cId,
-        removedFromCourse: { $ne: true },
-        $or: [{ feeDeadline: { $ne: null } }, { autoDenyOnDeadline: true }],
-      };
+      courseId: cId,
+      removedFromCourse: { $ne: true },
+      $or: [{ feeDeadline: { $ne: null } }, { autoDenyOnDeadline: true }],
+    };
 
   const targetStudentIds = typeof ledgerCol.distinct === 'function'
     ? await ledgerCol.distinct('studentId', ledgerFilter)
@@ -2721,75 +3391,75 @@ const getFinanceReport = async (filters = {}) => {
     : 0;
 
   const courseNameMap = new Map(allCourses.map((c) => [c._id.toString(), c]));
-    const removedByCourseMap = new Map(removedByCourseAgg.map((r) => [String(r._id), r]));
-    const courseBreakdownMap = new Map();
+  const removedByCourseMap = new Map(removedByCourseAgg.map((r) => [String(r._id), r]));
+  const courseBreakdownMap = new Map();
 
-for (const row of courseBreakdownAgg) {
-  const courseIdStr = String(row._id);
-  const meta = courseNameMap.get(courseIdStr);
-  const billed = roundCurrency(row.billedFees || 0);
-  const collected = roundCurrency(row.collectedAmount || 0);
-  const pending = roundCurrency(row.pendingAmount || 0);
-  const removedMeta = removedByCourseMap.get(courseIdStr);
-  courseBreakdownMap.set(courseIdStr, {
-    courseId: courseIdStr,
-    courseName: meta?.name || row.courseName || 'Course',
-    currency: String(meta?.currency || row.currency || 'INR').toUpperCase(),
-    studentCount: row.studentCount || 0,
-    billedFees: billed,
-    collectedAmount: collected,
-    pendingAmount: pending,
-    deniedCount: row.deniedCount || 0,
-    upcomingDeadlineCount: row.upcomingDeadlineCount || 0,
-    overdueDeadlineCount: row.overdueDeadlineCount || 0,
-    removedCount: removedMeta?.removedCount || 0,
-    collectionRate: billed > 0 ? Math.round((collected / billed) * 1000) / 10 : 0,
-  });
-}
+  for (const row of courseBreakdownAgg) {
+    const courseIdStr = String(row._id);
+    const meta = courseNameMap.get(courseIdStr);
+    const billed = roundCurrency(row.billedFees || 0);
+    const collected = roundCurrency(row.collectedAmount || 0);
+    const pending = roundCurrency(row.pendingAmount || 0);
+    const removedMeta = removedByCourseMap.get(courseIdStr);
+    courseBreakdownMap.set(courseIdStr, {
+      courseId: courseIdStr,
+      courseName: meta?.name || row.courseName || 'Course',
+      currency: String(meta?.currency || row.currency || 'INR').toUpperCase(),
+      studentCount: row.studentCount || 0,
+      billedFees: billed,
+      collectedAmount: collected,
+      pendingAmount: pending,
+      deniedCount: row.deniedCount || 0,
+      upcomingDeadlineCount: row.upcomingDeadlineCount || 0,
+      overdueDeadlineCount: row.overdueDeadlineCount || 0,
+      removedCount: removedMeta?.removedCount || 0,
+      collectionRate: billed > 0 ? Math.round((collected / billed) * 1000) / 10 : 0,
+    });
+  }
 
-for (const rRow of removedByCourseAgg) {
-  const courseIdStr = String(rRow._id);
-  if (courseBreakdownMap.has(courseIdStr)) continue;
-  const meta = courseNameMap.get(courseIdStr);
-  courseBreakdownMap.set(courseIdStr, {
-    courseId: courseIdStr,
-    courseName: meta?.name || rRow.courseName || 'Course',
-    currency: String(meta?.currency || rRow.currency || 'INR').toUpperCase(),
-    studentCount: 0,
-    billedFees: 0,
-    collectedAmount: 0,
-    pendingAmount: 0,
-    deniedCount: 0,
-    upcomingDeadlineCount: 0,
-    overdueDeadlineCount: 0,
-    removedCount: rRow.removedCount || 0,
-    collectionRate: 0,
-  });
-}
+  for (const rRow of removedByCourseAgg) {
+    const courseIdStr = String(rRow._id);
+    if (courseBreakdownMap.has(courseIdStr)) continue;
+    const meta = courseNameMap.get(courseIdStr);
+    courseBreakdownMap.set(courseIdStr, {
+      courseId: courseIdStr,
+      courseName: meta?.name || rRow.courseName || 'Course',
+      currency: String(meta?.currency || rRow.currency || 'INR').toUpperCase(),
+      studentCount: 0,
+      billedFees: 0,
+      collectedAmount: 0,
+      pendingAmount: 0,
+      deniedCount: 0,
+      upcomingDeadlineCount: 0,
+      overdueDeadlineCount: 0,
+      removedCount: rRow.removedCount || 0,
+      collectionRate: 0,
+    });
+  }
 
-const courseBreakdown = [...courseBreakdownMap.values()];
+  const courseBreakdown = [...courseBreakdownMap.values()];
 
-const removedLedgers = (Array.isArray(removedLedgersRaw) ? removedLedgersRaw : []).map((d) => ({
-  ledgerId: String(d._id),
-  studentId: d.studentId ? String(d.studentId) : '',
-  studentName: d.studentName || 'Student',
-  studentEmail: d.studentEmail || '',
-  courseId: d.courseId ? String(d.courseId) : '',
-  courseName: d.courseName || 'Course',
-  currency: String(d.currency || 'INR').toUpperCase(),
-  netFee: roundCurrency(d.netFee || 0),
-  paidAmount: roundCurrency(d.paidAmount || 0),
-  pendingAmount: roundCurrency(d.pendingAmount || 0),
-  removalReason: d.removalReason || '',
-  removedAt: d.removedAt || null,
-  removedByEmail: d.removedByEmail || '',
-}));
+  const removedLedgers = (Array.isArray(removedLedgersRaw) ? removedLedgersRaw : []).map((d) => ({
+    ledgerId: String(d._id),
+    studentId: d.studentId ? String(d.studentId) : '',
+    studentName: d.studentName || 'Student',
+    studentEmail: d.studentEmail || '',
+    courseId: d.courseId ? String(d.courseId) : '',
+    courseName: d.courseName || 'Course',
+    currency: String(d.currency || 'INR').toUpperCase(),
+    netFee: roundCurrency(d.netFee || 0),
+    paidAmount: roundCurrency(d.paidAmount || 0),
+    pendingAmount: roundCurrency(d.pendingAmount || 0),
+    removalReason: d.removalReason || '',
+    removedAt: d.removedAt || null,
+    removedByEmail: d.removedByEmail || '',
+  }));
 
-const trend = trendAgg.map((row) => ({
-  date: row._id || 'Unknown',
-  amount: roundCurrency(row.amount || 0),
-  count: row.count || 0,
-}));
+  const trend = trendAgg.map((row) => ({
+    date: row._id || 'Unknown',
+    amount: roundCurrency(row.amount || 0),
+    count: row.count || 0,
+  }));
 
   return {
     summary: {
@@ -2907,6 +3577,9 @@ module.exports = {
   syncActiveCourseLedgersPricing,
   updateCoursePrice,
   syncStudentFeeLedgers,
+  reconcileStudentPaidAmount,
+  createOrEnrollFinanceStudent,
+  updateFinanceStudentEnrollment,
   getStudentLedgers,
   getStudentsFeeSummary,
   recordStudentPayment,

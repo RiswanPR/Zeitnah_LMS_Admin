@@ -163,6 +163,7 @@ module.exports = {
                 }
                 await users.updateOne({ _id: existing._id }, { $set: update });
                 await financeLedgerHelper.syncStudentFeeLedgers({ studentId: String(existing._id) });
+                await financeLedgerHelper.reconcileStudentPaidAmount(String(existing._id));
                 return callback(existing._id, false); // isNew = false
             }
 
@@ -188,6 +189,7 @@ module.exports = {
                 createdAt: new Date()
             });
             await financeLedgerHelper.syncStudentFeeLedgers({ studentId: String(result.insertedId) });
+            await financeLedgerHelper.reconcileStudentPaidAmount(String(result.insertedId));
             callback(result.insertedId, true); // isNew = true
         } catch (err) {
             callback(false, false);
@@ -436,6 +438,7 @@ module.exports = {
                                                 }
                                             );
                                         await financeLedgerHelper.syncStudentFeeLedgers({ studentId: String(id) });
+                                        await financeLedgerHelper.reconcileStudentPaidAmount(String(id));
                                         return updateResult;
                                     },
 

@@ -14,6 +14,14 @@ const { verifyCsrf, rotateCsrfToken } = require('../middleware/csrf');
 const { validateObjectIds } = require('../middleware/validation');
 const { logAudit } = require('../middleware/audit');
 
+const safeLogAudit = async (req, data = {}) => {
+  try {
+    await logAudit(req, data);
+  } catch (auditErr) {
+    logger.warn('Finance Audit Log Warning:', auditErr.message);
+  }
+};
+
 const financeLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 15,
@@ -101,7 +109,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
     const validPassword = await financeHelper.verifyFinancePassword(account, password);
 
     if (!account || !validPassword) {
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.login.failed',
         entityType: 'finance_auth',
         entityName: email,
@@ -118,7 +126,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
     }
 
     if (account.status !== 'active') {
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.login.blocked',
         entityType: 'finance_auth',
         entityId: account._id,
@@ -136,7 +144,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
     }
 
     if (!permissionsHelper.hasFinanceAccess(account)) {
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.login.denied',
         entityType: 'finance_auth',
         entityId: account._id,
@@ -159,7 +167,7 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
     req.session.finance = safeFinance;
     rotateCsrfToken(req, res);
 
-    logAudit(req, {
+    await safeLogAudit(req, {
       action: 'finance.login.success',
       entityType: 'finance_auth',
       entityId: account._id,
@@ -184,10 +192,10 @@ router.post('/login', financeLoginLimiter, async (req, res) => {
 });
 
 // POST /finance/logout
-router.post('/logout', verifyCsrf, (req, res) => {
+router.post('/logout', verifyCsrf, async (req, res) => {
   const actor = req.session?.finance;
   if (actor) {
-    logAudit(req, {
+    await safeLogAudit(req, {
       action: 'finance.logout',
       entityType: 'finance_auth',
       entityId: actor._id,
@@ -310,7 +318,7 @@ router.post(
       const actor = res.locals.sessionFinance;
       const result = await financeLedgerHelper.updateCoursePrice(req.params.id, req.body, actor);
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.course_price.update',
         entityType: 'course_pricing',
         entityId: result.courseId,
@@ -368,7 +376,7 @@ router.post(
         ? `Set fee deadline for "${result.courseName}" to ${new Date(result.feeDeadline).toISOString().slice(0, 10)} (auto-deny: ${result.autoDenyOnDeadline}) across ${result.modifiedCount} unpaid ledger(s)`
         : `Cleared fee deadline for "${result.courseName}" (${result.modifiedCount} ledger(s) updated)`;
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.course.deadline.update',
         entityType: 'course_pricing',
         entityId: result.courseId,
@@ -522,9 +530,9 @@ router.post(
           ?`Re-enrolled ${result.studentName} in ${courseSummaryLabel}.`
           : `Enrolled ${result.studentName} in ${courseSummaryLabel}.`);
 
-await logAudit(req, {
-  actor,
-  action: 'finance.student.add',
+      await safeLogAudit(req, {
+        actor,
+        action: 'finance.student.add',
   entityType: 'student_fee_ledger',
   entityId: result.ledgerId,
   entityName: result.studentEmail || result.studentName,
@@ -586,7 +594,7 @@ router.post(
       );
       const msg = `Updated student profile for ${result.studentName}.`;
 
-      await logAudit(req, {
+      await safeLogAudit(req, {
         actor,
         action: 'finance.student.update',
         entityType: 'student',
@@ -634,7 +642,7 @@ router.post(
       const actor = res.locals.sessionFinance;
       const result = await financeLedgerHelper.recordStudentPayment(req.params.ledgerId, req.body, actor);
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.payment.record',
         entityType: 'student_fee_ledger',
         entityId: result.ledgerId,
@@ -685,7 +693,7 @@ router.post(
       const actor = res.locals.sessionFinance;
       const result = await financeLedgerHelper.markLedgerPaidInFull(req.params.ledgerId, req.body, actor);
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.payment.full_ledger',
         entityType: 'student_fee_ledger',
         entityId: result.ledgerId,
@@ -740,7 +748,7 @@ router.post(
       const actor = res.locals.sessionFinance;
       const result = await financeLedgerHelper.markStudentAllFeesPaid(req.params.studentId, req.body, actor);
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.payment.all_student_fees',
         entityType: 'student_fee_summary',
         entityId: result.studentId,
@@ -796,7 +804,7 @@ router.post(
       const actor = res.locals.sessionFinance;
       const result = await financeLedgerHelper.updateStudentDiscount(req.params.ledgerId, req.body, actor);
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.discount.update',
         entityType: 'student_fee_ledger',
         entityId: result.ledgerId,
@@ -852,7 +860,7 @@ router.post(
         actor
       );
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: result.feeAccessDenied ? 'finance.access.deny' : 'finance.access.restore',
         entityType: 'student_fee_ledger',
         entityId: result.ledgerId,
@@ -918,7 +926,7 @@ router.post(
         actor
       );
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.student.remove_course',
         entityType: 'student_fee_ledger',
         entityId: result.ledgerId,
@@ -967,7 +975,7 @@ router.post(
     try {
       const cycleResult = await financeScheduler.runFinanceDeadlineCycle();
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.deadline.check',
         entityType: 'finance_scheduler',
         entityName: 'fee-deadline-check',
@@ -1021,7 +1029,7 @@ router.post(
         actor
       );
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.deadline.update',
         entityType: 'student_fee_ledger',
         entityId: result.ledgerId,
@@ -1081,7 +1089,7 @@ router.post(
         actor
       );
 
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.reminder.send',
         entityType: 'student_fee_ledger',
         entityId: result.ledgerId,
@@ -1170,7 +1178,7 @@ router.get(
       });
 
       const actor = res.locals.sessionFinance;
-      logAudit(req, {
+      await safeLogAudit(req, {
         action: 'finance.report.export',
         entityType: 'finance_report',
         entityName: 'finance-report.csv',

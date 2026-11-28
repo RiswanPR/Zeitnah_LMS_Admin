@@ -29,11 +29,12 @@
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
         <div class="zn-fin-view-toggle" role="group" aria-label="Display Layout Mode">
-          <button type="button" id="studentsTableBtn" class="zn-fin-view-btn active" title="Table View">
-            <i class="fa-solid fa-table-list"></i> <span>Table</span>
-          </button>
-          <button type="button" id="studentsGridBtn" class="zn-fin-view-btn" title="Card View">
+          <button type="button" id="studentsGridBtn" class="zn-fin-view-btn active" title="Card View"
+            aria-pressed="true">
             <i class="fa-solid fa-table-cells-large"></i> <span>Cards</span>
+          </button>
+          <button type="button" id="studentsTableBtn" class="zn-fin-view-btn" title="Table View" aria-pressed="false">
+            <i class="fa-solid fa-table-list"></i> <span>Table</span>
           </button>
         </div>
         {{#if (or canRecordPayments canManageCoursePricing isSuperuser)}}
@@ -53,7 +54,7 @@
   <!-- PROMINENT VIEW MODE NAVIGATION TABS -->
   <div class="zn-fin-toolbar-card d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div class="d-flex flex-wrap align-items-center gap-2" role="navigation" aria-label="Student Directory Mode">
-      <a href="/finance/students?viewMode=all&search={{encodeURIComponent filters.search}}&courseId={{encodeURIComponent filters.courseId}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
+      <a href="/finance/students?viewMode=all&search={{encodeURIComponent filters.search}}{{#unless selectedCourse}}&courseId={{encodeURIComponent filters.courseId}}{{/unless}}&status={{encodeURIComponent filters.status}}&access={{encodeURIComponent filters.access}}"
         class="btn btn-sm {{#if isAllView}}zn-fin-btn-primary{{else}}zn-fin-btn-outline{{/if}}">
         <i class="fa-solid fa-users me-1"></i> All Students
       </a>
@@ -84,7 +85,7 @@
 
   <!-- KPI STAT CARDS -->
   <div class="row g-3 mb-4">
-    <div class="col-xl col-md-4 col-sm-6">
+    <div class="col-6 col-md-4 col-xl">
       <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-mint">
         <div class="zn-fin-stat-header">
           <small>Total Collected</small>
@@ -98,7 +99,7 @@
         </div>
       </div>
     </div>
-    <div class="col-xl col-md-4 col-sm-6">
+    <div class="col-6 col-md-4 col-xl">
       <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-yellow">
         <div class="zn-fin-stat-header">
           <small>Total Pending</small>
@@ -112,7 +113,7 @@
         </div>
       </div>
     </div>
-    <div class="col-xl col-md-4 col-sm-6">
+    <div class="col-6 col-md-4 col-xl">
       <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-mint">
         <div class="zn-fin-stat-header">
           <small>Paid</small>
@@ -126,7 +127,7 @@
         </div>
       </div>
     </div>
-    <div class="col-xl col-md-6 col-sm-6">
+    <div class="col-6 col-md-6 col-xl">
       <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-navy">
         <div class="zn-fin-stat-header">
           <small>Partial</small>
@@ -140,7 +141,7 @@
         </div>
       </div>
     </div>
-    <div class="col-xl col-md-6 col-sm-12">
+    <div class="col-12 col-md-6 col-xl">
       <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-danger">
         <div class="zn-fin-stat-header">
           <small>Access Denied</small>
@@ -160,11 +161,11 @@
   <form method="GET" action="/finance/students" class="zn-fin-toolbar-card mb-4">
     <input type="hidden" name="viewMode" value="{{viewMode}}">
     <div class="row g-2 align-items-center">
-      <div class="col-md-3">
+      <div class="col-12 col-md-6 col-lg-3">
         <input type="text" name="search" value="{{filters.search}}" class="form-control"
           placeholder="Search student name, email, or course...">
       </div>
-      <div class="col-md-3">
+      <div class="col-12 col-md-6 col-lg-3">
         <select name="courseId" class="form-select form-control">
           <option value="all">All Courses</option>
           {{#each courses}}
@@ -173,7 +174,7 @@
           {{/each}}
         </select>
       </div>
-      <div class="col-md-2">
+      <div class="col-6 col-lg-2">
         <select name="status" class="form-select form-control">
           <option value="all" {{#ifEquals filters.status 'all' }}selected{{/ifEquals}}>All Fee Status</option>
           <option value="pending_fee" {{#ifEquals filters.status 'pending_fee' }}selected{{/ifEquals}}>Has Pending Fee
@@ -187,14 +188,14 @@
           </option>
         </select>
       </div>
-      <div class="col-md-2">
+      <div class="col-6 col-lg-2">
         <select name="access" class="form-select form-control">
           <option value="all" {{#ifEquals filters.access 'all' }}selected{{/ifEquals}}>All Access</option>
           <option value="active" {{#ifEquals filters.access 'active' }}selected{{/ifEquals}}>Active Access</option>
           <option value="denied" {{#ifEquals filters.access 'denied' }}selected{{/ifEquals}}>Access Denied</option>
         </select>
       </div>
-      <div class="col-md-2 d-flex gap-2">
+      <div class="col-12 col-lg-2 d-flex gap-2">
         <button type="submit" class="btn zn-fin-btn-primary flex-grow-1">Apply</button>
         <a href="/finance/students?viewMode={{viewMode}}" class="btn zn-fin-btn-outline">Reset</a>
       </div>
@@ -203,8 +204,8 @@
 
   {{#if isAllView}}
   {{#if students.length}}
-  <!-- ALL STUDENTS: CARD VIEW -->
-  <div id="studentsCardView" class="d-none mb-4">
+  <!-- ALL STUDENTS: CARD VIEW (Default) -->
+  <div id="studentsCardView" class="mb-4">
     <div class="row g-3">
       {{#each students}}
       <div class="col-xl-4 col-md-6">
@@ -301,7 +302,7 @@
   </div>
 
   <!-- ALL STUDENTS: TABLE VIEW -->
-  <div id="studentsTableView" class="table-responsive">
+  <div id="studentsTableView" class="table-responsive d-none">
     <table class="table premium-table align-middle mb-0">
       <thead>
         <tr>
@@ -413,8 +414,8 @@
   {{/if}}
   {{else}}
   {{#if ledgers.length}}
-  <!-- COURSE-WISE: CARD VIEW -->
-  <div id="studentsCardView" class="d-none mb-4">
+  <!-- COURSE-WISE: CARD VIEW (Default) -->
+  <div id="studentsCardView" class="mb-4">
     <div class="row g-3">
       {{#each ledgers}}
       <div class="col-xl-4 col-md-6">
@@ -590,7 +591,7 @@
   </div>
 
   <!-- COURSE-WISE: TABLE VIEW -->
-  <div id="studentsTableView" class="table-responsive">
+  <div id="studentsTableView" class="table-responsive d-none">
     <table class="table premium-table align-middle mb-0">
       <thead>
         <tr>
@@ -799,7 +800,7 @@
   {{/if}}
 
   {{#if (gt pagination.totalPages 1)}}
-  <div class="d-flex justify-content-between align-items-center mt-3 pt-3" style="border-top:1px solid var(--border);">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3" style="border-top:1px solid var(--border);">
     <small class="text-muted">Page {{pagination.page}} of {{pagination.totalPages}} ({{pagination.total}}
       records)</small>
     <div class="d-flex gap-2">
@@ -1057,7 +1058,6 @@
   </div>
 </div>
 
-<!-- ADD / ENROLL STUDENT MODAL -->
 <!-- ADD / ENROLL STUDENT MODAL (Multi-Course Enabled) -->
 {{#if (or canRecordPayments canManageCoursePricing isSuperuser)}}
 <div class="modal fade" id="addStudentModal" tabindex="-1" aria-hidden="true">
@@ -1072,239 +1072,189 @@
         </div>
         <div class="modal-body">
           <div class="row g-3">
-            <div class="col-md-6">
-              <div class="col-md-4">
-                <label for="addStudentName" class="form-label">Full Name *</label>
-                <input type="text" id="addStudentName" class="form-control" minlength="2" maxlength="120" required>
+            <div class="col-md-4">
+              <label for="addStudentName" class="form-label">Full Name *</label>
+              <input type="text" id="addStudentName" class="form-control" minlength="2" maxlength="120" required>
+            </div>
+            <div class="col-md-4">
+              <label for="addStudentEmail" class="form-label">Email Address *</label>
+              <input type="email" id="addStudentEmail" class="form-control" maxlength="160" required>
+            </div>
+            <div class="col-md-4">
+              <label for="addStudentPhone" class="form-label">Phone Number</label>
+              <input type="text" id="addStudentPhone" class="form-control" maxlength="30" placeholder="+91 ...">
+            </div>
+            <div class="col-md-4">
+              <label for="addStudentStartDate" class="form-label">Start Date (optional)</label>
+              <input type="date" id="addStudentStartDate" class="form-control">
+            </div>
+            <div class="col-md-4">
+              <label for="addStudentEndDate" class="form-label">End Date (optional)</label>
+              <input type="date" id="addStudentEndDate" class="form-control">
+            </div>
+            <div class="col-md-4">
+              <label for="addStudentDuration" class="form-label">Duration</label>
+              <input type="text" id="addStudentDuration" class="form-control" maxlength="60"
+                placeholder="e.g. 6 Months">
+            </div>
+          </div>
+
+          <div class="mt-3 p-3 rounded" style="border:1px solid var(--border);background:var(--surface-2);">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <label class="form-label mb-0 fw-semibold">
+                <i class="fa-solid fa-book-open me-1" style="color:#9fd5b2;"></i>Select One or Multiple Courses *
+              </label>
+              <div class="d-flex flex-wrap align-items-center gap-2" style="max-width:100%;">
+                <span class="badge zn-fin-cap-badge" id="addCoursesCountBadge">0 selected</span>
+                <input type="text" id="addCourseSearchInput" class="form-control form-control-sm"
+                  style="width:190px;max-width:100%;" placeholder="Filter courses...">
               </div>
-              <div class="col-md-6">
-                <div class="col-md-4">
-                  <label for="addStudentEmail" class="form-label">Email Address *</label>
-                  <input type="email" id="addStudentEmail" class="form-control" maxlength="160" required>
+            </div>
+            <div id="addCoursesChecklist" class="d-flex flex-column gap-1"
+              style="max-height:175px;overflow-y:auto;padding-right:4px;">
+              {{#each courses}}
+              <label class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-2 rounded mb-0 add-course-option"
+                data-course-name="{{lower this.name}}"
+                style="border:1px solid var(--border);background:var(--surface);cursor:pointer;">
+                <span class="d-flex align-items-center gap-2" style="min-width:0;">
+                  <input type="checkbox" class="form-check-input mt-0 add-course-checkbox" value="{{this._id}}"
+                    data-course-id="{{this._id}}" data-course-name="{{this.name}}" data-currency="{{this.currency}}"
+                    data-course-fee="{{this.Total_Fees}}" data-duration="{{this.duration}}">
+                  <span class="fw-semibold" style="overflow-wrap:anywhere;">{{this.name}}</span>
+                  <small class="text-muted add-course-already-tag d-none">(Already enrolled)</small>
+                </span>
+                <span class="badge zn-fin-badge-partial">{{this.currency}} {{this.Total_Fees}}</span>
+              </label>
+              {{/each}}
+            </div>
+          </div>
+
+          <div class="zn-fin-fee-summary-box mt-3 mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+              <strong class="zn-fin-fee-title"><i class="fa-solid fa-calculator me-1" style="color:#9fd5b2;"></i>
+                Course Fee, Discount &amp; Pending Breakdown</strong>
+              <small class="text-muted" id="addFeeValidationHint">0 &le; Discount &le; Course Fee &middot; 0 &le; Paid
+                &le; Net Fee</small>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-6 col-md-3">
+                <div class="zn-fin-fee-metric">
+                  <small class="text-muted d-block">Total Course Fee</small>
+                  <strong id="addPreviewCourseFee">INR 0</strong>
                 </div>
-                <div class="col-md-6">
-                  <div class="col-md-4">
-                    <label for="addStudentPhone" class="form-label">Phone Number</label>
-                    <input type="text" id="addStudentPhone" class="form-control" maxlength="30" placeholder="+91 ...">
-                  </div>
-                  <div class="col-md-6">
-                    <label for="addStudentCourse" class="form-label">Course *</label>
-                    <select id="addStudentCourse" class="form-select form-control" required>
-                      <option value="">Select course...</option>
-                      {{#each courses}}
-                      <option value="{{this._id}}">{{this.name}} ({{this.currency}} {{this.Total_Fees}})</option>
-                      {{/each}}
-                    </select>
-                  </div>
-                  <div class="col-md-4">
-                    <label for="addStudentStartDate" class="form-label">Start Date (optional)</label>
-                    <input type="date" id="addStudentStartDate" class="form-control">
-                  </div>
-                  <div class="col-md-4">
-                    <label for="addStudentEndDate" class="form-label">End Date (optional)</label>
-                    <input type="date" id="addStudentEndDate" class="form-control">
-                  </div>
-                  <div class="col-md-4">
-                    <label for="addStudentDuration" class="form-label">Duration</label>
-                    <input type="text" id="addStudentDuration" class="form-control" maxlength="60"
-                      placeholder="e.g. 6 Months">
-                  </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="zn-fin-fee-metric">
+                  <small class="text-muted d-block">Total Discount</small>
+                  <strong id="addPreviewDiscount">INR 0</strong>
                 </div>
-
-                <div class="mt-3 p-3 rounded" style="border:1px solid var(--border);background:var(--surface-2);">
-                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                    <label class="form-label mb-0 fw-semibold">
-                      <i class="fa-solid fa-book-open me-1" style="color:#9fd5b2;"></i>Select One or Multiple Courses *
-                    </label>
-                    <div class="d-flex align-items-center gap-2">
-                      <span class="badge zn-fin-cap-badge" id="addCoursesCountBadge">0 selected</span>
-                      <input type="text" id="addCourseSearchInput" class="form-control form-control-sm"
-                        style="width:190px;" placeholder="Filter courses...">
-                    </div>
-                  </div>
-                  <div id="addCoursesChecklist" class="d-flex flex-column gap-1"
-                    style="max-height:175px;overflow-y:auto;padding-right:4px;">
-                    {{#each courses}}
-                    <label class="d-flex justify-content-between align-items-center p-2 rounded mb-0 add-course-option"
-                      data-course-name="{{lower this.name}}"
-                      style="border:1px solid var(--border);background:var(--surface);cursor:pointer;">
-                      <span class="d-flex align-items-center gap-2">
-                        <input type="checkbox" class="form-check-input mt-0 add-course-checkbox" value="{{this._id}}"
-                          data-course-id="{{this._id}}" data-course-name="{{this.name}}"
-                          data-currency="{{this.currency}}" data-course-fee="{{this.Total_Fees}}"
-                          data-duration="{{this.duration}}">
-                        <span class="fw-semibold">{{this.name}}</span>
-                        <small class="text-muted add-course-already-tag d-none">(Already enrolled)</small>
-                      </span>
-                      <span class="badge zn-fin-badge-partial">{{this.currency}} {{this.Total_Fees}}</span>
-                    </label>
-                    {{/each}}
-                  </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="zn-fin-fee-metric">
+                  <small class="text-muted d-block">Net Payable Fee</small>
+                  <strong id="addPreviewNetFee">INR 0</strong>
                 </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="zn-fin-fee-metric">
+                  <small class="text-muted d-block">Pending Balance</small>
+                  <strong id="addPreviewPending" class="zn-fin-text-pending">INR 0</strong>
+                </div>
+              </div>
+            </div>
 
-                <div class="zn-fin-fee-summary-box mt-3 mb-3">
-                  <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
-                      <strong class="zn-fin-fee-title"><i class="fa-solid fa-calculator me-1"
-                          style="color:#9fd5b2;"></i>
-                        Course Fee Breakdown</strong>
-                      Course Fee, Discount &amp; Pending Breakdown</strong>
-                      <small class="text-muted" id="addFeeValidationHint">0 &le; Discount &le; Course Fee &middot; 0
-                        &le; Paid
-                        &le; Net Fee</small>
-                    </div>
-                    <div class="row g-2 mb-3">
-                      <div class="col-4">
-                        <div class="col-6 col-md-3">
-                          <div class="zn-fin-fee-metric">
-                            <small class="text-muted d-block">Course Fee</small>
-                            <small class="text-muted d-block">Total Course Fee</small>
-                            <strong id="addPreviewCourseFee">INR 0</strong>
-                          </div>
-                        </div>
-                        <div class="col-4">
-                          <div class="col-6 col-md-3">
-                            <div class="zn-fin-fee-metric">
-                              <small class="text-muted d-block">Total Discount</small>
-                              <strong id="addPreviewDiscount">INR 0</strong>
-                            </div>
-                          </div>
-                          <div class="col-6 col-md-3">
-                            <div class="zn-fin-fee-metric">
-                              <small class="text-muted d-block">Net Payable Fee</small>
-                              <strong id="addPreviewNetFee">INR 0</strong>
-                            </div>
-                          </div>
-                          <div class="col-4">
-                            <div class="col-6 col-md-3">
-                              <div class="zn-fin-fee-metric">
-                                <small class="text-muted d-block">Pending Balance</small>
-                                <strong id="addPreviewPending" class="zn-fin-text-pending">INR 0</strong>
-                              </div>
-                            </div>
-                          </div>
+            <div id="addSelectedCourseRows" class="mb-3">
+              <p class="small text-muted mb-0">Select at least one course above to set discount, paid amount, and review
+                auto-calculated pending fee.</p>
+            </div>
 
-                          <div id="addSelectedCourseRows" class="mb-3">
-                            <p class="small text-muted mb-0">Select at least one course above to set discount, paid
-                              amount, and review auto-calculated pending fee.</p>
-                          </div>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label for="addStudentMethod" class="form-label">Payment Method</label>
+                <select id="addStudentMethod" class="form-select form-control">
+                  {{#each paymentMethods}}
+                  <option value="{{this}}">{{this}}</option>
+                  {{/each}}
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label for="addStudentRef" class="form-label">Payment Reference</label>
+                <input type="text" id="addStudentRef" class="form-control" maxlength="100"
+                  placeholder="Receipt / UTR / Ref #">
+              </div>
+              <div class="col-md-4">
+                <label for="addStudentNote" class="form-label">Payment / Fee Note</label>
+                <input type="text" id="addStudentNote" class="form-control" maxlength="300"
+                  placeholder="Initial enrollment notes">
+              </div>
+            </div>
+          </div>
 
-                          <div class="row g-3">
-                            <div class="col-md-4">
-                              <label for="addStudentDiscount" class="form-label">Discount</label>
-                              <input type="number" step="0.01" min="0" id="addStudentDiscount" class="form-control"
-                                value="0">
-                            </div>
-                            <div class="col-md-4">
-                              <label for="addStudentPaid" class="form-label">Initial Paid Amount</label>
-                              <input type="number" step="0.01" min="0" id="addStudentPaid" class="form-control"
-                                value="0">
-                            </div>
-                            <div class="col-md-4">
-                              <label for="addStudentMethod" class="form-label">Payment Method</label>
-                              <select id="addStudentMethod" class="form-select form-control">
-                                {{#each paymentMethods}}
-                                <option value="{{this}}">{{this}}</option>
-                                {{/each}}
-                              </select>
-                            </div>
-                            <div class="col-md-6">
-                              <div class="col-md-4">
-                                <label for="addStudentRef" class="form-label">Payment Reference</label>
-                                <input type="text" id="addStudentRef" class="form-control" maxlength="100"
-                                  placeholder="Receipt / UTR / Ref #">
-                              </div>
-                              <div class="col-md-6">
-                                <div class="col-md-4">
-                                  <label for="addStudentNote" class="form-label">Payment / Fee Note</label>
-                                  <input type="text" id="addStudentNote" class="form-control" maxlength="300"
-                                    placeholder="Initial enrollment notes">
-                                </div>
-                              </div>
-                            </div>
-
-                            <div class="row g-3 align-items-center">
-                              <div class="col-md-6">
-                                <label for="addStudentPassword" class="form-label">Portal Password (optional,
-                                  new/reset)</label>
-                                <input type="password" id="addStudentPassword" class="form-control" minlength="6"
-                                  placeholder="Min 6 characters if provided">
-                              </div>
-                              <div class="col-md-6 pt-md-4">
-                                <div class="form-check">
-                                  <input class="form-check-input" type="checkbox" id="addStudentWelcomeEmail" checked>
-                                  <label class="form-check-label" for="addStudentWelcomeEmail">
-                                    Send welcome / course assignment email
-                                  </label>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                          <div class="modal-footer" style="border-top:1px solid var(--border);">
-                            <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn zn-fin-btn-primary" id="addStudentSubmitBtn">
-                              <button type="submit" class="btn zn-fin-btn-primary" id="addStudentSubmitBtn" disabled>
-                                <i class="fa-solid fa-check me-1"></i> Save &amp; Enroll Student
-                              </button>
-                          </div>
+          <div class="row g-3 align-items-center">
+            <div class="col-md-6">
+              <label for="addStudentPassword" class="form-label">Portal Password (optional, new/reset)</label>
+              <input type="password" id="addStudentPassword" class="form-control" minlength="6"
+                placeholder="Min 6 characters if provided">
+            </div>
+            <div class="col-md-6 pt-md-4">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="addStudentWelcomeEmail" checked>
+                <label class="form-check-label" for="addStudentWelcomeEmail">
+                  Send welcome / course assignment email
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid var(--border);">
+          <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn zn-fin-btn-primary" id="addStudentSubmitBtn" disabled>
+            <i class="fa-solid fa-check me-1"></i> Save &amp; Enroll Student
+          </button>
+        </div>
       </form>
     </div>
   </div>
 </div>
 {{/if}}
 
-<!-- EDIT STUDENT DETAILS MODAL -->
 <!-- EDIT / MANAGE STUDENT MODAL -->
 {{#if (or canRecordPayments canManageCoursePricing canEnforceFeeAccess isSuperuser)}}
 <div class="modal fade" id="editFinanceStudentModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-dialog modal-lg">
-      <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
-        <form id="editFinanceStudentForm">
-          <input type="hidden" id="editStudentId" value="">
-          <input type="hidden" id="editStudentActiveLedgerId" value="">
-          <div class="modal-header zn-fin-modal-header">
-            <h5 class="modal-title"><i class="fa-regular fa-pen-to-square me-2" style="color:#9fd5b2;"></i>Edit Student
-              Details</h5>
-            <h5 class="modal-title"><i class="fa-regular fa-pen-to-square me-2" style="color:#9fd5b2;"></i>Edit &amp;
-              Manage Student</h5>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+      <form id="editFinanceStudentForm">
+        <input type="hidden" id="editStudentId" value="">
+        <input type="hidden" id="editStudentActiveLedgerId" value="">
+        <div class="modal-header zn-fin-modal-header">
+          <h5 class="modal-title"><i class="fa-regular fa-pen-to-square me-2" style="color:#9fd5b2;"></i>Edit &amp;
+            Manage Student</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="p-3 rounded mb-3" style="border:1px solid var(--border);background:var(--surface-2);">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <div style="min-width:0;overflow-wrap:anywhere;">
+                <p class="small text-muted mb-1" id="editStudentEmailDisplay"></p>
+                <strong id="editStudentBalanceBanner" class="small"></strong>
+              </div>
+              <div class="d-flex flex-wrap gap-2" id="editStudentQuickActions">
+                <button type="button" class="btn btn-sm zn-fin-btn-outline d-none" id="editQuickCoursesBtn">
+                  <i class="fa-solid fa-layer-group me-1"></i> Courses
+                </button>
+                <button type="button" class="btn btn-sm zn-fin-btn-primary d-none" id="editQuickPayBtn">
+                  <i class="fa-solid fa-indian-rupee-sign me-1"></i> Record Payment
+                </button>
+                <button type="button" class="btn btn-sm zn-fin-btn-outline d-none" id="editQuickDiscountBtn">
+                  <i class="fa-solid fa-percent me-1"></i> Adjust Discount
+                </button>
+                <button type="button" class="btn btn-sm zn-fin-btn-yellow d-none" id="editQuickEnrollBtn">
+                  <i class="fa-solid fa-plus me-1"></i> Enroll Course
+                </button>
+              </div>
+            </div>
           </div>
-          <div class="modal-body">
-            <p class="small text-muted mb-3" id="editStudentEmailDisplay"></p>
-            <div class="mb-3">
-              <label for="editStudentName" class="form-label">Full Name *</label>
-              <input type="text" id="editStudentName" class="form-control" minlength="2" maxlength="120" required>
-              <div class="p-3 rounded mb-3" style="border:1px solid var(--border);background:var(--surface-2);">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                  <div>
-                    <p class="small text-muted mb-1" id="editStudentEmailDisplay"></p>
-                    <strong id="editStudentBalanceBanner" class="small"></strong>
-                  </div>
-                  <div class="d-flex flex-wrap gap-2" id="editStudentQuickActions">
-                    <button type="button" class="btn btn-sm zn-fin-btn-outline d-none" id="editQuickCoursesBtn">
-                      <i class="fa-solid fa-layer-group me-1"></i> Courses
-                    </button>
-                    <button type="button" class="btn btn-sm zn-fin-btn-primary d-none" id="editQuickPayBtn">
-                      <i class="fa-solid fa-indian-rupee-sign me-1"></i> Record Payment
-                    </button>
-                    <button type="button" class="btn btn-sm zn-fin-btn-outline d-none" id="editQuickDiscountBtn">
-                      <i class="fa-solid fa-percent me-1"></i> Adjust Discount
-                    </button>
-                    <button type="button" class="btn btn-sm zn-fin-btn-yellow d-none" id="editQuickEnrollBtn">
-                      <i class="fa-solid fa-plus me-1"></i> Enroll Course
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div class="mb-3">
-                <label for="editStudentPhone" class="form-label">Phone Number</label>
-                <input type="text" id="editStudentPhone" class="form-control" maxlength="30">
-              </div>
-              <div class="row g-2 mb-3">
-                <div class="col-6">
-
-                  <div class="row g-3">
+          <div class="row g-3">
                     <div class="col-md-6">
                       <label for="editStudentName" class="form-label">Full Name *</label>
                       <input type="text" id="editStudentName" class="form-control" minlength="2" maxlength="120"
@@ -1318,23 +1268,15 @@
                       <label for="editStudentStartDate" class="form-label">Start Date</label>
                       <input type="date" id="editStudentStartDate" class="form-control">
                     </div>
-                    <div class="col-6">
-                      <div class="col-md-4">
-                        <label for="editStudentEndDate" class="form-label">End Date</label>
-                        <input type="date" id="editStudentEndDate" class="form-control">
-                      </div>
-                      <div class="col-md-4">
-                        <label for="editStudentDuration" class="form-label">Duration</label>
-                        <input type="text" id="editStudentDuration" class="form-control" maxlength="60">
-                      </div>
-                    </div>
-                    <div class="mb-2">
-                      <label for="editStudentDuration" class="form-label">Duration</label>
-                      <input type="text" id="editStudentDuration" class="form-control" maxlength="60">
-                    </div>
-                    <small class="text-muted">Syncs contact and schedule details across student and ledger records
-                      without
-                      altering recorded fee balances.</small>
+            <div class="col-md-4">
+              <label for="editStudentEndDate" class="form-label">End Date</label>
+              <input type="date" id="editStudentEndDate" class="form-control">
+            </div>
+            <div class="col-md-4">
+              <label for="editStudentDuration" class="form-label">Duration</label>
+              <input type="text" id="editStudentDuration" class="form-control" maxlength="60">
+            </div>
+          </div>
                     <small class="text-muted d-block mt-2">Syncs contact and schedule details across student and ledger
                       records
                       without altering recorded fee balances. Use the quick actions above to record payments, adjust
@@ -1476,25 +1418,35 @@
         });
       }
 
-      // Table vs Card view toggle
+      // Table vs Card view toggle (Card View default)
       var studentsTableBtn = document.getElementById('studentsTableBtn');
       var studentsGridBtn = document.getElementById('studentsGridBtn');
       var studentsTableView = document.getElementById('studentsTableView');
       var studentsCardView = document.getElementById('studentsCardView');
-      var applyStudentsView = function (mode) {
-        var isCard = mode === 'card';
+      var applyStudentsView = function (mode, persist) {
+        var isCard = mode !== 'table';
         if (studentsTableView) studentsTableView.classList.toggle('d-none', isCard);
         if (studentsCardView) studentsCardView.classList.toggle('d-none', !isCard);
-        if (studentsTableBtn) studentsTableBtn.classList.toggle('active', !isCard);
-        if (studentsGridBtn) studentsGridBtn.classList.toggle('active', isCard);
-        try { localStorage.setItem('zn-finance-students-view', isCard ? 'card' : 'table'); } catch (e) { }
+        if (studentsTableBtn) {
+          studentsTableBtn.classList.toggle('active', !isCard);
+          studentsTableBtn.setAttribute('aria-pressed', String(!isCard));
+        }
+        if (studentsGridBtn) {
+          studentsGridBtn.classList.toggle('active', isCard);
+          studentsGridBtn.setAttribute('aria-pressed', String(isCard));
+        }
+        if (persist) {
+          try { localStorage.setItem('zn-finance-students-view', isCard ? 'card' : 'table'); } catch (e) { }
+        }
       };
-      if (studentsTableBtn) studentsTableBtn.addEventListener('click', function () { applyStudentsView('table'); });
-      if (studentsGridBtn) studentsGridBtn.addEventListener('click', function () { applyStudentsView('card'); });
+      if (studentsTableBtn) studentsTableBtn.addEventListener('click', function () { applyStudentsView('table', true); });
+      if (studentsGridBtn) studentsGridBtn.addEventListener('click', function () { applyStudentsView('card', true); });
       try {
         var savedView = localStorage.getItem('zn-finance-students-view');
-        if (savedView === 'card' || savedView === 'table') applyStudentsView(savedView);
-      } catch (e) { }
+        applyStudentsView(savedView === 'table' ? 'table' : 'card', false);
+      } catch (e) {
+        applyStudentsView('card', false);
+      }
 
       var showModal = function (modalEl) {
         if (window.bootstrap?.Modal && modalEl) {

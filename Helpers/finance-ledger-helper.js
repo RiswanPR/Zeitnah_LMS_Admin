@@ -1017,7 +1017,7 @@ const getStudentsFeeSummary = async ({
     'account_Status.isDeleted': { $ne: true },
     $or: [
       { primaryRole: 'STUDENT' },
-      { primaryRole: { $exists: false }, role: 'student' },
+      { primaryRole: { $exists: false }, role: { $in: ['student', 'STUDENT'] } },
       { course: { $exists: true, $not: { $size: 0 } } },
       ...(ledgerStudentObjectIds.length ? [{ _id: { $in: ledgerStudentObjectIds } }] : []),
     ],

@@ -723,6 +723,17 @@
       overflow-x: auto;
       overflow-y: visible;
       border-radius: 18px;
+      max-width: 100%;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    body.finance-panel .zn-fin-card-top>div:first-child {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    body.finance-panel .zn-fin-stat-val {
+      word-break: break-word;
     }
 
     body.finance-panel .dropdown-menu {
@@ -750,7 +761,49 @@
     @media (max-width: 768px) {
       .zn-fin-hero {
         padding: 20px;
+        padding: 18px;
+        border-radius: 18px;
       }
+
+      .zn-fin-hero h2 {
+        font-size: 1.35rem;
+      }
+
+      .zn-fin-toolbar-card {
+        padding: 14px;
+        border-radius: 14px;
+      }
+
+      .zn-fin-stat-card.zn-fin-stat-tiered {
+        padding: 14px 16px;
+      }
+
+      .zn-fin-stat-card h3,
+      .zn-fin-stat-card strong.zn-fin-stat-val {
+        font-size: 20px;
+      }
+    }
+
+    @media (max-width: 575px) {
+
+      .zn-fin-card-top,
+      .zn-fin-card-body,
+      .zn-fin-card-footer {
+        padding: 12px 14px;
+      }
+
+      .zn-fin-view-toggle {
+        width: 100%;
+        justify-content: stretch;
+      }
+
+      .zn-fin-view-btn {
+        flex: 1 1 50%;
+      }
+    }
+
+    .flex-grow-1 {
+      flex-grow: 1 !important;
     }
 
     * {

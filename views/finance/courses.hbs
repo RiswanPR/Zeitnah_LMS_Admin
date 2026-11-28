@@ -241,8 +241,9 @@
             <input type="text" id="courseCurrencyInput" class="form-control" maxlength="6" value="INR" required>
           </div>
           <div class="mb-2">
-            <label for="courseFeeNotesInput" class="form-label">Fee Notes (optional)</label>
-            <textarea id="courseFeeNotesInput" class="form-control" rows="2" maxlength="500"></textarea>
+            <label for="courseFeeNotesInput" class="form-label">Fee Notes / Reason *</label>
+            <textarea id="courseFeeNotesInput" class="form-control" rows="2" maxlength="500"
+              placeholder="Explain why course fee / currency is being updated..." required></textarea>
           </div>
           <small class="text-muted">Updating course pricing applies to new enrollments and syncs active
             unpaid/partial ledgers while preserving completed payments and discounts.</small>
@@ -276,11 +277,16 @@
             <small class="text-muted">Applies to all active unpaid ledgers in this course and future synced enrollments.
               Leave blank or click Clear to remove.</small>
           </div>
-          <div class="form-check mb-2">
+          <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" id="courseDeadlineAutoDenyInput">
             <label class="form-check-label" for="courseDeadlineAutoDenyInput">
               Automatically deny course access after deadline if pending fees remain
             </label>
+          </div>
+          <div class="mb-2">
+            <label for="courseDeadlineNoteInput" class="form-label">Reason / Note *</label>
+            <textarea id="courseDeadlineNoteInput" class="form-control" rows="2" maxlength="300"
+              placeholder="Explain why this course deadline is being set, updated, or cleared..." required></textarea>
           </div>
         </div>
         <div class="modal-footer" style="border-top:1px solid var(--border);">
@@ -334,6 +340,26 @@
       if (savedCoursesView === 'card' || savedCoursesView === 'table') applyCoursesView(savedCoursesView);
     } catch (e) { }
 
+    var requireCourseNote = function (inputId, msg) {
+      var el = document.getElementById(inputId);
+      var val = el ? String(el.value || '').trim() : '';
+      if (!val) {
+        if (el) {
+          el.value = '';
+          if (typeof el.reportValidity === 'function') el.reportValidity();
+          el.focus();
+        }
+        Swal.fire({
+          icon: 'warning',
+          title: 'Note / Reason Required',
+          text: msg || 'Please enter a non-empty note or reason before proceeding.'
+        });
+        return null;
+      }
+      if (el) el.value = val;
+      return val;
+    };
+
     document.querySelectorAll('.btn-edit-course-price').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var course = courseMap.get(String(btn.dataset.courseId || ''));
@@ -352,10 +378,15 @@
       formEl.addEventListener('submit', function (e) {
         e.preventDefault();
         var id = document.getElementById('priceCourseId').value;
+        var feeNotes = requireCourseNote(
+          'courseFeeNotesInput',
+          'Please enter a note/reason for updating course pricing.'
+        );
+        if (!feeNotes) return;
         var payload = {
           price: document.getElementById('coursePriceInput').value,
-          currency: document.getElementById('courseCurrencyInput').value,
-          feeNotes: document.getElementById('courseFeeNotesInput').value
+          currency: String(document.getElementById('courseCurrencyInput').value || '').trim(),
+          feeNotes: feeNotes
         };
 
         fetch('/finance/courses/' + encodeURIComponent(id) + '/price', {
@@ -415,6 +446,8 @@
         document.getElementById('courseDeadlineDateInput').value = btn.dataset.deadline || '';
         document.getElementById('courseDeadlineAutoDenyInput').checked =
           course ? Boolean(course.autoDenyOnDeadline) : (btn.dataset.autoDeny === 'true');
+        var dlNoteEl = document.getElementById('courseDeadlineNoteInput');
+        if (dlNoteEl) dlNoteEl.value = '';
         if (window.bootstrap?.Modal && deadlineModalEl) {
           window.bootstrap.Modal.getOrCreateInstance(deadlineModalEl).show();
         }
@@ -426,9 +459,15 @@
         e.preventDefault();
         var cId = document.getElementById('deadlineCourseId').value;
         var deadlineVal = document.getElementById('courseDeadlineDateInput').value;
+        var dlNote = requireCourseNote(
+          'courseDeadlineNoteInput',
+          'Please enter a note/reason for updating or clearing the course fee deadline.'
+        );
+        if (!dlNote) return;
         submitCourseDeadline(cId, {
           feeDeadline: deadlineVal,
-          autoDenyOnDeadline: Boolean(deadlineVal && document.getElementById('courseDeadlineAutoDenyInput').checked)
+          autoDenyOnDeadline: Boolean(deadlineVal && document.getElementById('courseDeadlineAutoDenyInput').checked),
+          note: dlNote
         });
       });
     }
@@ -437,7 +476,12 @@
       clearDeadlineBtn.addEventListener('click', function () {
         var cId = document.getElementById('deadlineCourseId').value;
         if (!cId) return;
-        submitCourseDeadline(cId, { feeDeadline: '', autoDenyOnDeadline: false });
+        var dlNote = requireCourseNote(
+          'courseDeadlineNoteInput',
+          'Please enter a note/reason before clearing the course fee deadline.'
+        );
+        if (!dlNote) return;
+        submitCourseDeadline(cId, { feeDeadline: '', autoDenyOnDeadline: false, note: dlNote });
       });
     }
   });

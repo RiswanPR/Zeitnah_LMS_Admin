@@ -40,6 +40,18 @@ const roundCurrency = (value) => {
   return Math.round(num * 100) / 100;
 };
 
+const requireMandatoryNote = (
+  rawValue,
+  errorMessage = 'A non-empty note or reason is required for this action.',
+  maxLength = 300
+) => {
+  const clean = String(rawValue ?? '').trim().slice(0, maxLength);
+  if (!clean) {
+    throw new Error(errorMessage);
+  }
+  return clean;
+};
+
 const computeFeeStatus = (netFee, paidAmount, pendingAmount) => {
   if (netFee <= 0 || pendingAmount <= 0) return 'paid';
   if (paidAmount > 0) return 'partial';
@@ -419,7 +431,11 @@ const updateCoursePrice = async (courseId, data = {}, actor = null) => {
   if (!/^[A-Z]{3,6}$/.test(rawCurrency)) {
     throw new Error('Currency must be a valid 3-6 letter code (e.g., INR, USD).');
   }
-  const feeNotes = String(data.feeNotes || '').trim().slice(0, 500);
+  const feeNotes = requireMandatoryNote(
+    data.feeNotes ?? data.note ?? data.reason,
+    'A note/reason is required when updating course pricing.',
+    500
+  );
 
   const coursesCol = db.get().collection(collection.COURSE_COLLECTION);
   const cId = new ObjectId(courseId);
@@ -1213,7 +1229,7 @@ const getStudentsFeeSummary = async ({
  * Record an atomic payment against a student's fee ledger.
  * Uses MongoDB transaction with atomic conditional pendingAmount guard + standalone fallback.
  */
-const recordStudentPayment = async (ledgerId, { amount, method = 'cash', reference = '', note = '' } = {}, actor = null) => {
+const recordStudentPayment = async (ledgerId, { amount, method = 'cash', reference = '', note = '', reason = '' } = {}, actor = null) => {
   if (!ObjectId.isValid(ledgerId)) {
     throw new Error('Invalid student fee ledger identifier.');
   }
@@ -1230,7 +1246,7 @@ const recordStudentPayment = async (ledgerId, { amount, method = 'cash', referen
   }
 
   const cleanReference = String(reference || '').trim().slice(0, 100);
-  const cleanNote = String(note || '').trim().slice(0, 300);
+  const cleanNote = requireMandatoryNote(note || reason, 'A payment note/reason is required.', 300);
 
   const database = db.get();
   const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
@@ -1258,7 +1274,7 @@ const recordStudentPayment = async (ledgerId, { amount, method = 'cash', referen
       {
         $inc: { paidAmount: paymentAmount, pendingAmount: -paymentAmount },
         $push: { payments: paymentEntry },
-        $set: { updatedAt: now, lastPaymentAt: now },
+        $set: { updatedAt: now, lastPaymentAt: now, lastPaymentNote: cleanNote },
       },
       { returnDocument: 'after', ...sessionOpt }
     );
@@ -1430,13 +1446,14 @@ const normalizeCourseEnrollmentSelections = (payload = {}) => {
 
   const defaultMethod = String(payload.method ?? payload.paymentMethod ?? 'cash').trim().toLowerCase() || 'cash';
   const defaultReference = String(payload.reference || '').trim().slice(0, 100);
-  const defaultNote = String(payload.note || '').trim().slice(0, 300);
+  const defaultNote = String(payload.note ?? payload.reason ?? '').trim().slice(0, 300);
   const defaultDiscountNote = String(payload.discountNote || '').trim().slice(0, 300);
 
   if (Array.isArray(rawCourses) && rawCourses.length > 0) {
     const seen = new Set();
     return {
       mode: 'per_course',
+      note: defaultNote,
       items: rawCourses.map((entry) => {
         const cId = String(entry?.courseId || entry?._id || '').trim();
         if (!ObjectId.isValid(cId)) {
@@ -1562,6 +1579,14 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
   }
 
   const normalizedSelection = normalizeCourseEnrollmentSelections(payload);
+  const enrollmentNote = requireMandatoryNote(
+    normalizedSelection.note || normalizedSelection.items.map((item) => item.note).find(Boolean),
+    'A note/reason is required when adding or enrolling a student.',
+    300
+  );
+  if (normalizedSelection.items.some((item) => !String(item.note || enrollmentNote).trim())) {
+    throw new Error('A note/reason is required for each course enrollment.');
+  }
   const dates = parseEnrollmentDates(payload.Start_Date ?? payload.startDate, payload.End_Date ?? payload.endDate);
   const database = db.get();
   const coursesCol = database.collection(collection.COURSE_COLLECTION);
@@ -1820,7 +1845,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                 amount: planned.cleanPaidInput,
                 method: planned.method,
                 reference: planned.reference,
-                note: planned.note || 'Initial payment on finance re-enrollment',
+                note: planned.note || enrollmentNote,
                 paidAt: now,
                 recordedBy: actorId,
                 recordedByName: actorName,
@@ -1842,6 +1867,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                   pendingAmount: finalBalances.pendingAmount,
                   status: finalBalances.status,
                   discountNote: planned.discountNote || existingLedger.discountNote || '',
+                  enrollmentNote: planned.note || enrollmentNote,
                   removedFromCourse: false,
                   accessStatus: 'active',
                   feeAccessDenied: false,
@@ -1858,7 +1884,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                   ),
                   reenrolledAt: now,
                   updatedAt: now,
-                  ...(paymentEntry ? { lastPaymentAt: now } : {}),
+                  ...(paymentEntry ? { lastPaymentAt: now, lastPaymentNote: paymentEntry.note } : {}),
                 },
                 $push: {
                   ...(paymentEntry ? { payments: paymentEntry } : {}),
@@ -1867,7 +1893,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                       {
                         denied: false,
                         accessStatus: 'reenrolled',
-                        reason: 'Re-enrolled via Finance Panel.',
+                        reason: planned.note || enrollmentNote,
                         updatedBy: actorId,
                         updatedByEmail: actorEmail,
                         updatedAt: now,
@@ -1894,7 +1920,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                         amount: planned.cleanPaidInput,
                         method: planned.method,
                         reference: planned.reference,
-                        note: planned.note || 'Initial enrollment payment',
+                        note: planned.note || enrollmentNote,
                         paidAt: now,
                         recordedBy: actorId,
                         recordedByName: actorName,
@@ -1918,6 +1944,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                     pendingAmount: finalBalances.pendingAmount,
                     status: finalBalances.status,
                     discountNote: planned.discountNote,
+                    enrollmentNote: planned.note || enrollmentNote,
                     removedFromCourse: false,
                     feeAccessDenied: false,
                     accessStatus: 'active',
@@ -1931,7 +1958,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
                     createdByEmail: actorEmail,
                     createdAt: now,
                     updatedAt: now,
-                ...(planned.cleanPaidInput > 0 ? { lastPaymentAt: now } : {}),
+                ...(planned.cleanPaidInput > 0 ? { lastPaymentAt: now, lastPaymentNote: initialPayments[0].note } : {}),
               };
 
               const ledgerInsertRes = await ledgerCol.insertOne(ledgerDoc, sessionOpt);
@@ -1989,6 +2016,7 @@ const createOrEnrollFinanceStudent = async (payload = {}, actor = null) => {
       totalPaidInput: initialTotalPaidInput,
       totalPendingAmount,
       totalPaidAcrossCourses,
+      note: enrollmentNote,
     };
   });
 
@@ -2035,6 +2063,12 @@ const updateFinanceStudentEnrollment = async (studentId, payload = {}, actor = n
     throw new Error('Student full name must be at least 2 characters.');
   }
 
+  const updateNote = requireMandatoryNote(
+    payload.note ?? payload.reason,
+    'A note/reason is required when updating student details.',
+    300
+  );
+
   const nextPhone = payload.Phone_Number !== undefined || payload.phone !== undefined
     ? String(payload.Phone_Number ?? payload.phone ?? '').trim().slice(0, 30)
     : String(existing.Phone_Number || '').trim();
@@ -2049,13 +2083,16 @@ const updateFinanceStudentEnrollment = async (studentId, payload = {}, actor = n
   );
 
   const now = new Date();
+  const actorId = actor?._id ? String(actor._id) : null;
+  const actorEmail = String(actor?.email || actor?.Email || '');
   const setStudent = {
     Name: nextName,
     name: nextName,
     Phone_Number: nextPhone,
     Duration: nextDuration,
+    lastFinanceUpdateNote: updateNote,
     updatedAt: now,
-    updatedByFinance: actor?._id ? String(actor._id) : null,
+    updatedByFinance: actorId,
   };
 
   if (parsedDates) {
@@ -2064,7 +2101,25 @@ const updateFinanceStudentEnrollment = async (studentId, payload = {}, actor = n
     setStudent.status = parsedDates.endDate >= now;
   }
 
-  await studentsCol.updateOne({ _id: sId }, { $set: setStudent });
+  const updateHistoryEntry = {
+    note: updateNote,
+    updatedBy: actorId,
+    updatedByEmail: actorEmail,
+    updatedAt: now,
+  };
+
+  await studentsCol.updateOne(
+    { _id: sId },
+    {
+      $set: setStudent,
+      $push: {
+        financeUpdateHistory: {
+          $each: [updateHistoryEntry],
+          $slice: -25,
+        },
+      },
+    }
+  );
 
   const ledgerSyncRes = await ledgerCol.updateMany(
     { studentId: sId },
@@ -2072,6 +2127,7 @@ const updateFinanceStudentEnrollment = async (studentId, payload = {}, actor = n
       $set: {
         studentName: nextName,
         studentPhone: nextPhone,
+        lastStudentUpdateNote: updateNote,
         updatedAt: now,
       },
     }
@@ -2085,6 +2141,7 @@ const updateFinanceStudentEnrollment = async (studentId, payload = {}, actor = n
     startDate: setStudent.Start_Date || existing.Start_Date || null,
     endDate: setStudent.End_Date || existing.End_Date || null,
     duration: nextDuration,
+    note: updateNote,
     updatedLedgersCount: ledgerSyncRes?.modifiedCount || 0,
   };
 };
@@ -2168,11 +2225,12 @@ const settleSingleLedgerAtomic = async ({
     feeAccessDenied: false,
     accessStatus: 'active',
     feeAccessReason: '',
+    lastSettlementNote: note,
     feeAccessUpdatedAt: now,
     feeAccessUpdatedBy: actor?._id ? String(actor._id) : null,
     feeAccessUpdatedByEmail: String(actor?.email || actor?.Email || ''),
     updatedAt: now,
-    ...(paymentEntry ? { lastPaymentAt: now } : {}),
+    ...(paymentEntry ? { lastPaymentAt: now, lastPaymentNote: note } : {}),
   };
 
   const conditionalFilter = {
@@ -2249,7 +2307,7 @@ const settleSingleLedgerAtomic = async ({
  */
 const markLedgerPaidInFull = async (
   ledgerId,
-  { method = 'full_settlement', reference = '', note = 'Marked paid in full' } = {},
+  { method = 'full_settlement', reference = '', note = '', reason = '' } = {},
   actor = null
 ) => {
   if (!ObjectId.isValid(ledgerId)) {
@@ -2262,7 +2320,7 @@ const markLedgerPaidInFull = async (
   }
 
   const cleanReference = String(reference || '').trim().slice(0, 100);
-  const cleanNote = String(note || 'Marked paid in full').trim().slice(0, 300);
+  const cleanNote = requireMandatoryNote(note || reason, 'A settlement note/reason is required.', 300);
 
   const database = db.get();
   const ledgerCol = database.collection(collection.STUDENT_FEES_COLLECTION);
@@ -2301,6 +2359,7 @@ const markLedgerPaidInFull = async (
       settledAmount: settled.settledAmount,
       accessRestored: settled.accessRestored,
       payment: settled.payment,
+      note: cleanNote,
       netFee: settled.netFee,
       paidAmount: settled.paidAmount,
       pendingAmount: 0,
@@ -2314,7 +2373,7 @@ const markLedgerPaidInFull = async (
  */
 const markStudentAllFeesPaid = async (
   studentId,
-  { method = 'full_settlement', reference = '', note = 'All course fees marked paid' } = {},
+  { method = 'full_settlement', reference = '', note = '', reason = '' } = {},
   actor = null
 ) => {
   if (!ObjectId.isValid(studentId)) {
@@ -2327,7 +2386,7 @@ const markStudentAllFeesPaid = async (
   }
 
   const cleanReference = String(reference || '').trim().slice(0, 100);
-  const cleanNote = String(note || 'All course fees marked paid').trim().slice(0, 300);
+  const cleanNote = requireMandatoryNote(note || reason, 'A settlement note/reason is required.', 300);
 
   await syncStudentFeeLedgers();
 
@@ -2391,6 +2450,7 @@ const markStudentAllFeesPaid = async (
       accessRestoredCount,
       method: normalizedMethod,
       reference: cleanReference,
+      note: cleanNote,
       alreadyAllPaid: settledCount === 0,
       settledLedgers,
     };
@@ -2400,7 +2460,7 @@ const markStudentAllFeesPaid = async (
 /**
  * Atomically update discount on a student's fee ledger and recompute netFee, pendingAmount, and status.
  */
-const updateStudentDiscount = async (ledgerId, { discount, note = '' } = {}, actor = null) => {
+const updateStudentDiscount = async (ledgerId, { discount, note = '', reason = '' } = {}, actor = null) => {
   if (!ObjectId.isValid(ledgerId)) {
     throw new Error('Invalid student fee ledger identifier.');
   }
@@ -2411,7 +2471,11 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '' } = {}, act
     throw new Error('Discount must be a non-negative finite number.');
   }
 
-  const cleanNote = String(note || '').trim().slice(0, 300);
+  const cleanNote = requireMandatoryNote(
+    note || reason,
+    'A reason/note is required when adjusting a discount.',
+    300
+  );
   const ledgerCol = db.get().collection(collection.STUDENT_FEES_COLLECTION);
   const lId = new ObjectId(ledgerId);
   const now = new Date();
@@ -2439,6 +2503,16 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '' } = {}, act
 
     const newPendingAmount = Math.max(0, roundCurrency(newNetFee - paidAmount));
     const nextStatus = computeFeeStatus(newNetFee, paidAmount, newPendingAmount);
+    const previousDiscount = roundCurrency(existing.discount || 0);
+    const discountHistoryEntry = {
+      previousDiscount,
+      discount: cleanDiscount,
+      netFee: newNetFee,
+      note: cleanNote,
+      updatedBy: actor?._id ? String(actor._id) : null,
+      updatedByEmail: String(actor?.email || actor?.Email || ''),
+      updatedAt: now,
+    };
 
     const updateRes = await ledgerCol.findOneAndUpdate(
       { _id: lId, courseFee: existing.courseFee, paidAmount: existing.paidAmount },
@@ -2451,6 +2525,12 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '' } = {}, act
           discountNote: cleanNote,
           discountUpdatedBy: actor?._id ? String(actor._id) : null,
           updatedAt: now,
+        },
+        $push: {
+          discountHistory: {
+            $each: [discountHistoryEntry],
+            $slice: -25,
+          },
         },
       },
       { returnDocument: 'after', ...sessionOpt }
@@ -2467,8 +2547,9 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '' } = {}, act
       studentEmail: updated.studentEmail || '',
       courseName: updated.courseName || 'Course',
       courseFee,
-      previousDiscount: roundCurrency(existing.discount || 0),
+      previousDiscount,
       discount: cleanDiscount,
+      note: cleanNote,
       netFee: newNetFee,
       paidAmount,
       pendingAmount: newPendingAmount,
@@ -2481,7 +2562,7 @@ const updateStudentDiscount = async (ledgerId, { discount, note = '' } = {}, act
  * Deny or restore course access for a student based on pending fee ledger state.
  * Also syncs access metadata onto the student's embedded course enrollment record.
  */
-const setCourseFeeAccess = async (ledgerId, { denied, reason = '' } = {}, actor = null) => {
+const setCourseFeeAccess = async (ledgerId, { denied, reason = '', note = '' } = {}, actor = null) => {
   if (!ObjectId.isValid(ledgerId)) {
     throw new Error('Invalid student fee ledger identifier.');
   }
@@ -2493,10 +2574,13 @@ const setCourseFeeAccess = async (ledgerId, { denied, reason = '' } = {}, actor 
     denied === 'denied' ||
     denied === 'denied_pending_fee';
 
-  const cleanReason = String(reason || '').trim().slice(0, 500);
-  if (isDenied && !cleanReason) {
-    throw new Error('A reason is required when denying course access.');
-  }
+  const cleanReason = requireMandatoryNote(
+    reason || note,
+    isDenied
+      ? 'A reason is required when denying course access.'
+      : 'A reason is required when restoring course access.',
+    500
+  );
 
   const accessStatus = isDenied ? 'denied_pending_fee' : 'active';
   const storedReason = isDenied ? cleanReason : '';
@@ -2522,6 +2606,7 @@ const setCourseFeeAccess = async (ledgerId, { denied, reason = '' } = {}, actor 
         feeAccessDenied: isDenied,
         accessStatus,
         feeAccessReason: storedReason,
+        lastAccessActionReason: cleanReason,
         feeAccessUpdatedAt: now,
         feeAccessUpdatedBy: actor?._id ? String(actor._id) : null,
         feeAccessUpdatedByEmail: String(actor?.email || actor?.Email || ''),
@@ -2566,6 +2651,7 @@ const setCourseFeeAccess = async (ledgerId, { denied, reason = '' } = {}, actor 
     feeAccessDenied: isDenied,
     accessStatus,
     feeAccessReason: storedReason,
+    actionReason: cleanReason,
     feeAccessUpdatedAt: now,
     pendingAmount: roundCurrency(updated.pendingAmount || 0),
     status: updated.status || 'pending',
@@ -2672,13 +2758,18 @@ const parseDeadlineInput = (rawDeadline, rawAutoDeny) => {
  */
 const setFeeDeadline = async (
   ledgerId,
-  { feeDeadline = null, autoDenyOnDeadline = false } = {},
+  { feeDeadline = null, autoDenyOnDeadline = false, note = '', reason = '' } = {},
   actor = null
 ) => {
   if (!ObjectId.isValid(ledgerId)) {
     throw new Error('Invalid student fee ledger identifier.');
   }
 
+  const cleanNote = requireMandatoryNote(
+    note || reason,
+    'A note/reason is required when updating a fee deadline.',
+    300
+  );
   const { feeDeadline: parsedDeadline, autoDenyOnDeadline: parsedAutoDeny } = parseDeadlineInput(
     feeDeadline,
     autoDenyOnDeadline
@@ -2694,6 +2785,7 @@ const setFeeDeadline = async (
   const historyEntry = {
     feeDeadline: parsedDeadline,
     autoDenyOnDeadline: parsedAutoDeny,
+    note: cleanNote,
     updatedBy: actorId,
     updatedByEmail: actorEmail,
     updatedAt: now,
@@ -2705,6 +2797,7 @@ const setFeeDeadline = async (
       $set: {
         feeDeadline: parsedDeadline,
         autoDenyOnDeadline: parsedAutoDeny,
+        feeDeadlineNote: cleanNote,
         autoDeniedAt: null,
         feeDeadlineUpdatedAt: now,
         feeDeadlineUpdatedBy: actorId,
@@ -2746,6 +2839,7 @@ const setFeeDeadline = async (
     courseName: updated.courseName || 'Course',
     feeDeadline: parsedDeadline,
     autoDenyOnDeadline: parsedAutoDeny,
+    note: cleanNote,
     pendingAmount: roundCurrency(updated.pendingAmount || 0),
     status: updated.status || 'pending',
   };
@@ -2755,13 +2849,18 @@ const setFeeDeadline = async (
  * Bulk set or clear fee deadlines across unpaid ledgers for a given course.
  */
 const setCourseFeeDeadlines = async (
-  { courseId, feeDeadline = null, autoDenyOnDeadline = false } = {},
+  { courseId, feeDeadline = null, autoDenyOnDeadline = false, note = '', reason = '' } = {},
   actor = null
 ) => {
   if (!ObjectId.isValid(courseId)) {
     throw new Error('Invalid course identifier.');
   }
 
+  const cleanNote = requireMandatoryNote(
+    note || reason,
+    'A note/reason is required when updating course fee deadlines.',
+    300
+  );
   const { feeDeadline: parsedDeadline, autoDenyOnDeadline: parsedAutoDeny } = parseDeadlineInput(
     feeDeadline,
     autoDenyOnDeadline
@@ -2786,26 +2885,34 @@ const setCourseFeeDeadlines = async (
 
   await syncStudentFeeLedgers({ courseId: cId.toString() });
 
+  const historyEntry = {
+    feeDeadline: parsedDeadline,
+    autoDenyOnDeadline: parsedAutoDeny,
+    note: cleanNote,
+    updatedBy: actorId,
+    updatedByEmail: actorEmail,
+    updatedAt: now,
+  };
+
   await coursesCol.updateOne(
     { _id: cId },
     {
       $set: {
         feeDeadline: parsedDeadline,
         autoDenyOnDeadline: parsedAutoDeny,
+        feeDeadlineNote: cleanNote,
         feeDeadlineUpdatedAt: now,
         feeDeadlineUpdatedBy: actorId,
         updatedAt: now,
       },
+      $push: {
+        deadlineHistory: {
+          $each: [historyEntry],
+          $slice: -25,
+        },
+      },
     }
   );
-
-  const historyEntry = {
-    feeDeadline: parsedDeadline,
-    autoDenyOnDeadline: parsedAutoDeny,
-    updatedBy: actorId,
-    updatedByEmail: actorEmail,
-    updatedAt: now,
-  };
 
   const ledgerFilter = parsedDeadline
     ? {
@@ -2830,6 +2937,7 @@ const setCourseFeeDeadlines = async (
       $set: {
         feeDeadline: parsedDeadline,
         autoDenyOnDeadline: parsedAutoDeny,
+        feeDeadlineNote: cleanNote,
         autoDeniedAt: null,
         feeDeadlineUpdatedAt: now,
         feeDeadlineUpdatedBy: actorId,
@@ -2872,6 +2980,7 @@ const setCourseFeeDeadlines = async (
     modifiedCount: result?.modifiedCount || 0,
     feeDeadline: parsedDeadline,
     autoDenyOnDeadline: parsedAutoDeny,
+    note: cleanNote,
   };
 };
 
@@ -2880,7 +2989,7 @@ const setCourseFeeDeadlines = async (
  */
 const sendFeeReminder = async (
   ledgerId,
-  { channel = 'email', note = '' } = {},
+  { channel = 'email', note = '', reason = '' } = {},
   actor = null,
   { now = new Date(), allowPastDeadline = false } = {}
 ) => {
@@ -2889,7 +2998,11 @@ const sendFeeReminder = async (
   }
 
   const cleanChannel = String(channel || 'email').trim().toLowerCase() === 'system' ? 'system' : 'email';
-  const cleanNote = String(note || '').trim().slice(0, 300);
+  const cleanNote = requireMandatoryNote(
+    note || reason,
+    'A note/reason is required when sending a payment reminder.',
+    300
+  );
   const lId = new ObjectId(ledgerId);
   const ledgerCol = db.get().collection(collection.STUDENT_FEES_COLLECTION);
 
@@ -2944,6 +3057,7 @@ const sendFeeReminder = async (
     {
       $set: {
         lastReminderSentAt: now,
+        lastReminderNote: cleanNote,
         updatedAt: now,
       },
       $inc: { reminderCount: 1 },
@@ -2969,6 +3083,7 @@ const sendFeeReminder = async (
     pendingAmount,
     feeDeadline: deadlineDate,
     channel: cleanChannel,
+    note: cleanNote,
     deliveryStatus: mailResult.status,
     dispatched: Boolean(mailResult.dispatched),
     reminderCount: Number(updated.reminderCount || (ledger.reminderCount || 0) + 1),
@@ -3176,12 +3291,12 @@ const runAutoDenyExpiredDeadlines = async ({ now = new Date(), limit = 200 } = {
  * and atomically unenroll the student from that course in STUDENTS_COLLECTION inside an optional transaction.
  * Never deletes financial ledger history.
  */
-const removeStudentFromCourseByLedger = async (ledgerId, { reason = '' } = {}, actor = null) => {
+const removeStudentFromCourseByLedger = async (ledgerId, { reason = '', note = '' } = {}, actor = null) => {
   if (!ObjectId.isValid(ledgerId)) {
     throw new Error('Invalid student fee ledger identifier.');
   }
 
-  const cleanReason = String(reason || '').trim().slice(0, 500);
+  const cleanReason = String(reason || note || '').trim().slice(0, 500);
   if (cleanReason.length < 10) {
     throw new Error('A written reason of at least 10 characters is required to remove a student from a course.');
   }
@@ -3811,6 +3926,7 @@ module.exports = {
   ALLOWED_PAYMENT_METHODS: [...ALLOWED_PAYMENT_METHODS],
   ALLOWED_FEE_STATUSES: [...ALLOWED_FEE_STATUSES],
   roundCurrency,
+  requireMandatoryNote,
   resolveCourseFee,
   computeFeeStatus,
   computeLedgerBalances,

@@ -613,7 +613,7 @@ describe('Finance Panel Workflows, Cross-Panel Sync & Admin Routes', () => {
     });
 
     const bulkRes = await financeLedgerHelper.setCourseFeeDeadlines(
-      { courseId: courseId.toString(), feeDeadline: futureDate, autoDenyOnDeadline: true },
+      { courseId: courseId.toString(), feeDeadline: futureDate, autoDenyOnDeadline: true, note: 'Cohort deadline policy' },
       { _id: new ObjectId(), Email: 'fin@zeitnah.test' }
     );
     assert.strictEqual(bulkRes.modifiedCount, 1);
@@ -805,7 +805,7 @@ describe('Finance Panel Workflows, Cross-Panel Sync & Admin Routes', () => {
       // Valid CSRF bulk deadline succeeds
       const withCsrf = await requestJson(server, 'POST', `/finance/courses/${courseId}/deadline`, {
         headers: { 'X-CSRF-Token': 'valid-csrf-token' },
-        body: { feeDeadline: new Date(Date.now() + 86400000).toISOString().slice(0, 10), autoDenyOnDeadline: true },
+        body: { feeDeadline: new Date(Date.now() + 86400000).toISOString().slice(0, 10), autoDenyOnDeadline: true, note: 'Bulk deadline update' },
       });
       assert.strictEqual(withCsrf.status, 200);
       assert.strictEqual(withCsrf.body.success, true);
@@ -981,6 +981,7 @@ describe('Finance Panel Workflows, Cross-Panel Sync & Admin Routes', () => {
         _csrf: 'valid-csrf-token',
         amount: '100',
         method: 'cash',
+        note: 'Counter cash installment',
         viewMode: 'course',
         courseId: courseA.toString(),
         status: 'partial',
@@ -1098,7 +1099,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
 
     await financeLedgerHelper.recordStudentPayment(
       ledgerB._id.toString(),
-      { amount: 600, method: 'upi', reference: 'UTR-901' },
+      { amount: 600, method: 'upi', reference: 'UTR-901', note: 'Second UPI installment' },
       { Name: 'Finance Ops', Email: 'fin@zeitnah.test' }
     );
 
@@ -1147,6 +1148,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
           email: 'bad@zeitnah.test',
           courseId: courseAId.toString(),
           discount: 1200,
+          note: 'Invalid discount test',
         }),
       /cannot exceed the course fee/i
     );
@@ -1159,6 +1161,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
           courseId: courseAId.toString(),
           discount: 200,
           paidAmount: 900,
+          note: 'Overpaid check note',
         }),
       /cannot exceed net payable fee/i
     );
@@ -1195,6 +1198,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         discount: 0,
         paidAmount: 1500,
         method: 'bank_transfer',
+        note: 'Second course full fee',
       },
       { _id: new ObjectId(), Name: 'Priya Finance', Email: 'priya@zeitnah.test' }
     );
@@ -1209,6 +1213,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
           Name: 'Rohan Sharma',
           email: 'rohan@zeitnah.test',
           courseId: courseAId.toString(),
+          note: 'Duplicate enrollment check',
         }),
       /already actively enrolled/i
     );
@@ -1221,6 +1226,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         Start_Date: '2026-02-01',
         End_Date: '2026-12-31',
         Duration: '11 Months',
+        note: 'Verified phone and extended course window',
       },
       { _id: new ObjectId(), Email: 'priya@zeitnah.test' }
     );
@@ -1359,6 +1365,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         discount: 250,
         paidAmount: 1000,
         method: 'card',
+        note: 'Initial card admission',
       });
       assert.strictEqual(addRes.status, 200);
       assert.strictEqual(addRes.body.success, true);
@@ -1368,6 +1375,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         Name: 'Kavya M. Nair',
         Phone_Number: '9123456799',
         Duration: '9 Months',
+        note: 'Phone number corrected per request',
       });
       assert.strictEqual(updateRes.status, 200);
       assert.strictEqual(updateRes.body.success, true);
@@ -1627,6 +1635,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
           {
             Name: 'Dup Course Check',
             email: 'dupcheck@zeitnah.test',
+            note: 'Multi-course validation check',
             courses: [
               { courseId: c1.toString(), discount: 0, paidAmount: 500 },
               { courseId: c1.toString(), discount: 0, paidAmount: 500 },
@@ -1644,6 +1653,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
           {
             Name: 'Invalid Per Course',
             email: 'invalidmulti@zeitnah.test',
+            note: 'Discount validation check',
             courses: [
               { courseId: c1.toString(), discount: 2500, paidAmount: 0 },
               { courseId: c2.toString(), discount: 0, paidAmount: 500 },
@@ -1698,6 +1708,7 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
         paidAmount: 2000,
         method: 'bank_transfer',
         reference: 'NEFT-900',
+        note: 'Aggregate NEFT bundle payment',
       },
       actor
     );
@@ -1917,6 +1928,269 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
       assert.strictEqual(shadowedChapters.body.unmatched, true);
     } finally {
       await new Promise((resolve) => curServer.close(resolve));
+    }
+  });
+
+  test('All mutating Finance routes & helpers reject blank/whitespace notes and persist trimmed notes in records & audit logs', async () => {
+    const courseId = new ObjectId();
+    const course2Id = new ObjectId();
+    const studentId = new ObjectId();
+    const ledgerId = new ObjectId();
+    const ledger2Id = new ObjectId();
+    const finId = new ObjectId();
+
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: finId,
+      Name: 'Audit Officer',
+      Email: 'audit.officer@zeitnah.test',
+      role: 'finance_admin',
+      status: 'active',
+      capabilities: ['record_payments', 'manage_course_pricing', 'enforce_fee_access', 'view_finance_reports'],
+    });
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseId,
+      name: 'Clinical Research',
+      Total_Fees: 5000,
+      price: 5000,
+      currency: 'INR',
+      duration: '6 Months',
+    });
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: course2Id,
+      name: 'Biostatistics',
+      Total_Fees: 3000,
+      price: 3000,
+      currency: 'INR',
+      duration: '3 Months',
+    });
+    await mockDb.collection(collection.STUDENTS_COLLECTION).insertOne({
+      _id: studentId,
+      Name: 'Neha Singh',
+      email: 'neha.notes@zeitnah.test',
+      Phone_Number: '9876500001',
+      course: [
+        { courseId: courseId.toString(), courseName: 'Clinical Research', feeAccessDenied: false, accessStatus: 'active' },
+        { courseId: course2Id.toString(), courseName: 'Biostatistics', feeAccessDenied: false, accessStatus: 'active' },
+      ],
+    });
+    await mockDb.collection(collection.STUDENT_FEES_COLLECTION).insertOne({
+      _id: ledgerId,
+      studentId,
+      courseId,
+      studentName: 'Neha Singh',
+      studentEmail: 'neha.notes@zeitnah.test',
+      courseName: 'Clinical Research',
+      currency: 'INR',
+      courseFee: 5000,
+      discount: 0,
+      netFee: 5000,
+      paidAmount: 0,
+      pendingAmount: 5000,
+      status: 'pending',
+      feeAccessDenied: false,
+      removedFromCourse: false,
+      payments: [],
+    });
+    await mockDb.collection(collection.STUDENT_FEES_COLLECTION).insertOne({
+      _id: ledger2Id,
+      studentId,
+      courseId: course2Id,
+      studentName: 'Neha Singh',
+      studentEmail: 'neha.notes@zeitnah.test',
+      courseName: 'Biostatistics',
+      currency: 'INR',
+      courseFee: 3000,
+      discount: 0,
+      netFee: 3000,
+      paidAmount: 0,
+      pendingAmount: 3000,
+      status: 'pending',
+      feeAccessDenied: false,
+      removedFromCourse: false,
+      payments: [],
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.session = {
+        csrfToken: 'valid-csrf-token',
+        financeloggedIn: true,
+        finance: {
+          _id: finId,
+          Name: 'Audit Officer',
+          Email: 'audit.officer@zeitnah.test',
+          role: 'finance_admin',
+          status: 'active',
+        },
+      };
+      next();
+    });
+    app.use('/finance', financeRouter);
+
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    const futureDeadline = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const headers = { Accept: 'application/json', 'X-CSRF-Token': 'valid-csrf-token' };
+
+    try {
+      // 1. Blank/whitespace notes rejected with 400 on every mutating endpoint
+      const invalidCases = [
+        ['/finance/courses/' + courseId + '/price', { price: 5200, currency: 'INR', feeNotes: '   ' }],
+        ['/finance/courses/' + courseId + '/deadline', { feeDeadline: futureDeadline, autoDenyOnDeadline: true, note: ' ' }],
+        ['/finance/students/add', { Name: 'Blank Note Student', email: 'blank@zeitnah.test', courseId: courseId.toString(), note: '   ' }],
+        ['/finance/students/student/' + studentId + '/update', { Name: 'Neha Singh', note: '' }],
+        ['/finance/students/' + ledgerId + '/pay', { amount: 500, method: 'upi', note: '   ' }],
+        ['/finance/students/' + ledgerId + '/discount', { discount: 200, note: ' ' }],
+        ['/finance/students/' + ledgerId + '/deadline', { feeDeadline: futureDeadline, autoDenyOnDeadline: false, note: '\t\n' }],
+        ['/finance/students/' + ledgerId + '/access', { denied: true, reason: '   ' }],
+        ['/finance/students/' + ledgerId + '/access', { denied: false, reason: '   ' }],
+        ['/finance/students/' + ledgerId + '/remind', { channel: 'email', note: '  ' }],
+        ['/finance/students/' + ledgerId + '/pay-full', { method: 'full_settlement', note: '   ' }],
+        ['/finance/students/student/' + studentId + '/pay-all', { method: 'full_settlement', note: '' }],
+        ['/finance/students/run-deadline-check', { note: '   ' }],
+        ['/finance/students/' + ledger2Id + '/remove-course', { reason: 'too short' }],
+      ];
+
+      for (const [endpoint, payload] of invalidCases) {
+        const failRes = await requestJson(server, 'POST', endpoint, { headers, body: payload });
+        assert.strictEqual(failRes.status, 400, `Expected 400 for missing note on ${endpoint}`);
+        assert.strictEqual(failRes.body.success, false);
+      }
+
+      // 2. Valid trimmed notes succeed and persist on documents & audit logs
+      const priceOk = await requestJson(server, 'POST', `/finance/courses/${courseId}/price`, {
+        headers,
+        body: { price: 5500, currency: 'INR', feeNotes: '  Revised 2026 curriculum fee  ' },
+      });
+      assert.strictEqual(priceOk.status, 200);
+
+      const courseDeadlineOk = await requestJson(server, 'POST', `/finance/courses/${courseId}/deadline`, {
+        headers,
+        body: { feeDeadline: futureDeadline, autoDenyOnDeadline: true, note: '  Batch A deadline  ' },
+      });
+      assert.strictEqual(courseDeadlineOk.status, 200);
+
+      const discountOk = await requestJson(server, 'POST', `/finance/students/${ledgerId}/discount`, {
+        headers,
+        body: { discount: 500, note: '  Merit scholarship  ' },
+      });
+      assert.strictEqual(discountOk.status, 200);
+
+      const payOk = await requestJson(server, 'POST', `/finance/students/${ledgerId}/pay`, {
+        headers,
+        body: { amount: 1000, method: 'upi', reference: 'UTR-NOTE-1', note: '  First installment  ' },
+      });
+      assert.strictEqual(payOk.status, 200);
+
+      const deadlineOk = await requestJson(server, 'POST', `/finance/students/${ledgerId}/deadline`, {
+        headers,
+        body: { feeDeadline: futureDeadline, autoDenyOnDeadline: true, note: '  Extended 7 days  ' },
+      });
+      assert.strictEqual(deadlineOk.status, 200);
+
+      const remindOk = await requestJson(server, 'POST', `/finance/students/${ledgerId}/remind`, {
+        headers,
+        body: { channel: 'email', note: '  Friendly due notice  ' },
+      });
+      assert.strictEqual(remindOk.status, 200);
+
+      const denyOk = await requestJson(server, 'POST', `/finance/students/${ledgerId}/access`, {
+        headers,
+        body: { denied: true, reason: '  Overdue approval hold  ' },
+      });
+      assert.strictEqual(denyOk.status, 200);
+
+      const restoreOk = await requestJson(server, 'POST', `/finance/students/${ledgerId}/access`, {
+        headers,
+        body: { denied: false, reason: '  Promised payment Friday  ' },
+      });
+      assert.strictEqual(restoreOk.status, 200);
+
+      const updateOk = await requestJson(server, 'POST', `/finance/students/student/${studentId}/update`, {
+        headers,
+        body: { Name: 'Neha S. Singh', Phone_Number: '9876500099', note: '  Updated contact per ticket  ' },
+      });
+      assert.strictEqual(updateOk.status, 200);
+
+      const payFullOk = await requestJson(server, 'POST', `/finance/students/${ledgerId}/pay-full`, {
+        headers,
+        body: { method: 'full_settlement', reference: 'SETTLE-1', note: '  Cleared single course  ' },
+      });
+      assert.strictEqual(payFullOk.status, 200);
+
+      const payAllOk = await requestJson(server, 'POST', `/finance/students/student/${studentId}/pay-all`, {
+        headers,
+        body: { method: 'full_settlement', reference: 'SETTLE-ALL', note: '  Settled remaining balance  ' },
+      });
+      assert.strictEqual(payAllOk.status, 200);
+
+      const checkOk = await requestJson(server, 'POST', '/finance/students/run-deadline-check', {
+        headers,
+        body: { note: '  Manual EOD compliance sweep  ' },
+      });
+      assert.strictEqual(checkOk.status, 200);
+
+      const enrolledStudent = await requestJson(server, 'POST', '/finance/students/add', {
+        headers,
+        body: {
+          Name: 'Tara Menon',
+          email: 'tara.note@zeitnah.test',
+          courseId: course2Id.toString(),
+          paidAmount: 0,
+          note: '  Seat reserved under deferred plan  ',
+        },
+      });
+      assert.strictEqual(enrolledStudent.status, 200);
+
+      // Verify persisted notes across records
+      const updatedCourse = await mockDb.collection(collection.COURSE_COLLECTION).findOne({ _id: courseId });
+      assert.strictEqual(updatedCourse.feeNotes, 'Revised 2026 curriculum fee');
+      assert.strictEqual(updatedCourse.feeDeadlineNote, 'Batch A deadline');
+      assert.strictEqual(updatedCourse.priceHistory[updatedCourse.priceHistory.length - 1].note, 'Revised 2026 curriculum fee');
+
+      const updatedLedger = await mockDb.collection(collection.STUDENT_FEES_COLLECTION).findOne({ _id: ledgerId });
+      assert.strictEqual(updatedLedger.discountNote, 'Merit scholarship');
+      assert.strictEqual(updatedLedger.discountHistory[0].note, 'Merit scholarship');
+      assert.strictEqual(updatedLedger.payments[0].note, 'First installment');
+      assert.strictEqual(updatedLedger.payments[1].note, 'Cleared single course');
+      assert.strictEqual(updatedLedger.feeDeadlineNote, 'Extended 7 days');
+      assert.strictEqual(updatedLedger.reminderHistory[0].note, 'Friendly due notice');
+      assert.strictEqual(updatedLedger.accessHistory.some((h) => h.reason === 'Overdue approval hold'), true);
+      assert.strictEqual(updatedLedger.accessHistory.some((h) => h.reason === 'Promised payment Friday'), true);
+      assert.strictEqual(updatedLedger.lastSettlementNote, 'Cleared single course');
+
+      const ledger2After = await mockDb.collection(collection.STUDENT_FEES_COLLECTION).findOne({ _id: ledger2Id });
+      assert.strictEqual(ledger2After.lastSettlementNote, 'Settled remaining balance');
+
+      const deferredLedger = await mockDb.collection(collection.STUDENT_FEES_COLLECTION).findOne({
+        studentEmail: 'tara.note@zeitnah.test',
+      });
+      assert.strictEqual(deferredLedger.enrollmentNote, 'Seat reserved under deferred plan');
+
+      const updatedStudentDoc = await mockDb.collection(collection.STUDENTS_COLLECTION).findOne({ _id: studentId });
+      assert.strictEqual(updatedStudentDoc.lastFinanceUpdateNote, 'Updated contact per ticket');
+      assert.strictEqual(updatedStudentDoc.financeUpdateHistory[0].note, 'Updated contact per ticket');
+
+      // Verify audit log metadata captures all trimmed notes
+      const audits = await mockDb.collection(collection.AUDIT_LOG_COLLECTION).find({}).toArray();
+      assert(audits.some((a) => a.action === 'finance.course_price.update' && a.metadata?.feeNotes === 'Revised 2026 curriculum fee'));
+      assert(audits.some((a) => a.action === 'finance.course.deadline.update' && a.metadata?.note === 'Batch A deadline'));
+      assert(audits.some((a) => a.action === 'finance.discount.update' && a.metadata?.note === 'Merit scholarship'));
+      assert(audits.some((a) => a.action === 'finance.payment.record' && a.metadata?.note === 'First installment'));
+      assert(audits.some((a) => a.action === 'finance.deadline.update' && a.metadata?.note === 'Extended 7 days'));
+      assert(audits.some((a) => a.action === 'finance.reminder.send' && a.metadata?.note === 'Friendly due notice'));
+      assert(audits.some((a) => a.action === 'finance.access.deny' && a.metadata?.reason === 'Overdue approval hold'));
+      assert(audits.some((a) => a.action === 'finance.access.restore' && a.metadata?.reason === 'Promised payment Friday'));
+      assert(audits.some((a) => a.action === 'finance.student.update' && a.metadata?.note === 'Updated contact per ticket'));
+      assert(audits.some((a) => a.action === 'finance.payment.full_ledger' && a.metadata?.note === 'Cleared single course'));
+      assert(audits.some((a) => a.action === 'finance.payment.all_student_fees' && a.metadata?.note === 'Settled remaining balance'));
+      assert(audits.some((a) => a.action === 'finance.deadline.check' && a.metadata?.note === 'Manual EOD compliance sweep'));
+      assert(audits.some((a) => a.action === 'finance.student.add' && a.metadata?.note === 'Seat reserved under deferred plan'));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 });

@@ -849,8 +849,9 @@
               placeholder="Receipt / UTR / Ref #">
           </div>
           <div class="mb-2">
-            <label for="payNoteInput" class="form-label">Note</label>
-            <textarea id="payNoteInput" class="form-control" rows="2" maxlength="300"></textarea>
+            <label for="payNoteInput" class="form-label">Note / Reason *</label>
+            <textarea id="payNoteInput" class="form-control" rows="2" maxlength="300"
+              placeholder="Enter note or reason for recording this payment..." required></textarea>
           </div>
         </div>
         <div class="modal-footer" style="border-top:1px solid var(--border);">
@@ -880,8 +881,9 @@
             <input type="number" step="0.01" min="0" id="discountAmountInput" class="form-control" required>
           </div>
           <div class="mb-2">
-            <label for="discountNoteInput" class="form-label">Reason / Note</label>
-            <textarea id="discountNoteInput" class="form-control" rows="2" maxlength="300"></textarea>
+            <label for="discountNoteInput" class="form-label">Reason / Note *</label>
+            <textarea id="discountNoteInput" class="form-control" rows="2" maxlength="300"
+              placeholder="Explain why this discount is being applied or updated..." required></textarea>
           </div>
         </div>
         <div class="modal-footer" style="border-top:1px solid var(--border);">
@@ -925,11 +927,16 @@
             <input type="date" id="deadlineDateInput" class="form-control">
             <small class="text-muted">Leave blank or click Clear to remove the deadline.</small>
           </div>
-          <div class="form-check mb-2">
+          <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" id="deadlineAutoDenyInput">
             <label class="form-check-label" for="deadlineAutoDenyInput">
               Automatically deny course access after deadline if pending fees remain
             </label>
+          </div>
+          <div class="mb-2">
+            <label for="deadlineNoteInput" class="form-label">Reason / Note *</label>
+            <textarea id="deadlineNoteInput" class="form-control" rows="2" maxlength="300"
+              placeholder="Explain why this fee deadline is being set, updated, or cleared..." required></textarea>
           </div>
         </div>
         <div class="modal-footer" style="border-top:1px solid var(--border);">
@@ -983,8 +990,9 @@
               placeholder="Receipt / UTR / Settlement Ref">
           </div>
           <div class="mb-2">
-            <label for="settleNoteInput" class="form-label">Settlement Note (optional)</label>
-            <textarea id="settleNoteInput" class="form-control" rows="2" maxlength="300"></textarea>
+            <label for="settleNoteInput" class="form-label">Settlement Note / Reason *</label>
+            <textarea id="settleNoteInput" class="form-control" rows="2" maxlength="300"
+              placeholder="Enter note or reason confirming full fee settlement..." required></textarea>
           </div>
           <small class="text-muted">This will settle remaining pending balances and automatically restore any
             fee-pending course access holds.</small>
@@ -1012,7 +1020,8 @@
           <p class="small text-muted mb-3" id="denyStudentSummary"></p>
           <div class="mb-2">
             <label for="denyReasonInput" class="form-label">Reason *</label>
-            <textarea id="denyReasonInput" class="form-control" rows="2" maxlength="500" required></textarea>
+            <textarea id="denyReasonInput" class="form-control" rows="2" maxlength="500"
+              placeholder="Explain why course access is being denied..." required></textarea>
           </div>
         </div>
         <div class="modal-footer" style="border-top:1px solid var(--border);">
@@ -1183,9 +1192,9 @@
                   placeholder="Receipt / UTR / Ref #">
               </div>
               <div class="col-md-4">
-                <label for="addStudentNote" class="form-label">Payment / Fee Note</label>
+                <label for="addStudentNote" class="form-label">Enrollment / Fee Note *</label>
                 <input type="text" id="addStudentNote" class="form-control" maxlength="300"
-                  placeholder="Initial enrollment notes">
+                  placeholder="Required enrollment / fee plan note..." required>
               </div>
             </div>
           </div>
@@ -1275,6 +1284,11 @@
             <div class="col-md-4">
               <label for="editStudentDuration" class="form-label">Duration</label>
               <input type="text" id="editStudentDuration" class="form-control" maxlength="60">
+            </div>
+            <div class="col-12">
+              <label for="editStudentNote" class="form-label">Update Reason / Note *</label>
+              <textarea id="editStudentNote" class="form-control" rows="2" maxlength="300"
+                placeholder="Explain why student details are being updated..." required></textarea>
             </div>
           </div>
                     <small class="text-muted d-block mt-2">Syncs contact and schedule details across student and ledger
@@ -1486,6 +1500,51 @@
           });
       };
 
+      var requireFieldNote = function (inputId, message) {
+        var el = document.getElementById(inputId);
+        var val = el ? String(el.value || '').trim() : '';
+        if (!val) {
+          if (el) {
+            el.value = '';
+            if (typeof el.reportValidity === 'function') el.reportValidity();
+            el.focus();
+          }
+          Swal.fire({
+            icon: 'warning',
+            title: 'Note / Reason Required',
+            text: message || 'Please enter a non-empty note or reason before proceeding.'
+          });
+          return null;
+        }
+        if (el) el.value = val;
+        return val;
+      };
+
+      var promptMandatorySwalNote = function (opts) {
+        return Swal.fire({
+          title: opts.title,
+          text: opts.text,
+          icon: opts.icon || 'question',
+          input: 'textarea',
+          inputLabel: opts.inputLabel || 'Reason / Note *',
+          inputPlaceholder: opts.inputPlaceholder || 'Enter a required note or reason...',
+          inputAttributes: {
+            maxlength: String(opts.maxlength || 300),
+            required: 'required'
+          },
+          showCancelButton: true,
+          confirmButtonText: opts.confirmButtonText || 'Confirm',
+          preConfirm: function (value) {
+            var trimmed = String(value || '').trim();
+            if (!trimmed) {
+              Swal.showValidationMessage(opts.emptyMessage || 'A non-empty note or reason is required.');
+              return false;
+            }
+            return trimmed;
+          }
+        });
+      };
+
       // Shared modal triggers (reused by table rows, cards & student breakdown modal)
       var payModal = document.getElementById('recordPaymentModal');
       var payForm = document.getElementById('recordPaymentForm');
@@ -1518,13 +1577,15 @@
         payForm.addEventListener('submit', function (e) {
           e.preventDefault();
           var ledgerId = document.getElementById('payLedgerId').value;
+          var payNote = requireFieldNote('payNoteInput', 'Please enter a note/reason for recording this payment.');
+          if (!payNote) return;
           postFinanceJson(
             '/finance/students/' + encodeURIComponent(ledgerId) + '/pay',
             {
               amount: document.getElementById('payAmountInput').value,
               method: document.getElementById('payMethodSelect').value,
-              reference: document.getElementById('payReferenceInput').value,
-              note: document.getElementById('payNoteInput').value
+              reference: String(document.getElementById('payReferenceInput').value || '').trim(),
+              note: payNote
             },
             'Payment Failed',
             'Unable to record payment.',
@@ -1567,11 +1628,13 @@
         discForm.addEventListener('submit', function (e) {
           e.preventDefault();
           var ledgerId = document.getElementById('discountLedgerId').value;
+          var discNote = requireFieldNote('discountNoteInput', 'Please enter a reason/note for adjusting the discount.');
+          if (!discNote) return;
           postFinanceJson(
             '/finance/students/' + encodeURIComponent(ledgerId) + '/discount',
             {
               discount: document.getElementById('discountAmountInput').value,
-              note: document.getElementById('discountNoteInput').value
+              note: discNote
             },
             'Discount Failed',
             'Unable to update discount.',
@@ -1646,24 +1709,27 @@
         document.getElementById('denyLedgerId').value = opts.ledgerId || '';
         document.getElementById('denyStudentSummary').textContent =
           (opts.studentName || '') + ' — ' + (opts.courseName || '') + ' (Pending: ' + (opts.pending || '0') + ')';
-        document.getElementById('denyReasonInput').value = 'Pending course fee balance';
+        document.getElementById('denyReasonInput').value = '';
         showModal(denyModal);
       };
 
       var triggerRestoreAccess = function (opts) {
         var ledgerId = opts.ledgerId || '';
         var studentName = opts.studentName || 'this student';
-        Swal.fire({
+        promptMandatorySwalNote({
           title: 'Restore access for ' + studentName + '?',
           text: 'The student will regain access to this course.',
           icon: 'question',
-          showCancelButton: true,
-          confirmButtonText: 'Restore Access'
+          inputLabel: 'Restore Access Reason *',
+          inputPlaceholder: 'Explain why course access is being restored...',
+          maxlength: 500,
+          confirmButtonText: 'Restore Access',
+          emptyMessage: 'Please enter a reason/note before restoring access.'
         }).then(function (result) {
           if (!result.isConfirmed) return;
           postFinanceJson(
             '/finance/students/' + encodeURIComponent(ledgerId) + '/access',
-            { denied: false, reason: 'Restored by finance team' },
+            { denied: false, reason: result.value },
             'Error',
             'Unable to restore access.',
             'Network error while restoring access.'
@@ -1686,9 +1752,11 @@
         denyForm.addEventListener('submit', function (e) {
           e.preventDefault();
           var ledgerId = document.getElementById('denyLedgerId').value;
+          var denyReason = requireFieldNote('denyReasonInput', 'Please enter a reason for denying course access.');
+          if (!denyReason) return;
           postFinanceJson(
             '/finance/students/' + encodeURIComponent(ledgerId) + '/access',
-            { denied: true, reason: document.getElementById('denyReasonInput').value },
+            { denied: true, reason: denyReason },
             'Error',
             'Unable to deny access.',
             'Network error while updating access.'
@@ -1868,7 +1936,7 @@
                 + ' · Remaining Pending: ' + (btn.dataset.currency || 'INR') + ' ' + (btn.dataset.pending || '0');
               document.getElementById('settleMethodSelect').value = 'full_settlement';
               document.getElementById('settleReferenceInput').value = '';
-              document.getElementById('settleNoteInput').value = 'Marked paid in full';
+              document.getElementById('settleNoteInput').value = '';
               showModal(settleModal);
             });
           });
@@ -1883,7 +1951,7 @@
                 + ' course(s)) · Total Pending: ' + (btn.dataset.currency || 'INR') + ' ' + (btn.dataset.pending || '0');
               document.getElementById('settleMethodSelect').value = 'full_settlement';
               document.getElementById('settleReferenceInput').value = '';
-              document.getElementById('settleNoteInput').value = 'All course fees marked paid';
+              document.getElementById('settleNoteInput').value = '';
               showModal(settleModal);
             });
           });
@@ -1893,12 +1961,14 @@
               e.preventDefault();
               var targetUrl = document.getElementById('settleTargetUrl').value;
               if (!targetUrl) return;
+              var settleNote = requireFieldNote('settleNoteInput', 'Please enter a settlement note/reason.');
+              if (!settleNote) return;
               postFinanceJson(
                 targetUrl,
                 {
                   method: document.getElementById('settleMethodSelect').value,
-                  reference: document.getElementById('settleReferenceInput').value,
-                  note: document.getElementById('settleNoteInput').value
+                  reference: String(document.getElementById('settleReferenceInput').value || '').trim(),
+                  note: settleNote
                 },
                 'Settlement Failed',
                 'Unable to settle fees.',
@@ -1916,6 +1986,8 @@
               (opts.studentName || 'Student') + ' — ' + (opts.courseName || 'Course');
             document.getElementById('deadlineDateInput').value = opts.deadline || '';
             document.getElementById('deadlineAutoDenyInput').checked = Boolean(opts.autoDeny);
+            var dlNoteEl = document.getElementById('deadlineNoteInput');
+            if (dlNoteEl) dlNoteEl.value = '';
             showModal(deadlineModal);
           };
 
@@ -1943,11 +2015,17 @@
             deadlineForm.addEventListener('submit', function (e) {
               e.preventDefault();
               var ledgerId = document.getElementById('deadlineLedgerId').value;
+              var dlNote = requireFieldNote(
+                'deadlineNoteInput',
+                'Please enter a reason/note for updating or clearing the fee deadline.'
+              );
+              if (!dlNote) return;
               postFinanceJson(
                 '/finance/students/' + encodeURIComponent(ledgerId) + '/deadline',
                 {
                   feeDeadline: document.getElementById('deadlineDateInput').value || null,
-                  autoDenyOnDeadline: document.getElementById('deadlineAutoDenyInput').checked
+                  autoDenyOnDeadline: document.getElementById('deadlineAutoDenyInput').checked,
+                  note: dlNote
                 },
                 'Deadline Error',
                 'Unable to save deadline.',
@@ -1962,17 +2040,19 @@
               var ledgerId = btn.dataset.ledgerId || '';
               var studentName = btn.dataset.studentName || 'this student';
               var courseName = btn.dataset.courseName || 'this course';
-              Swal.fire({
+              promptMandatorySwalNote({
                 title: 'Send payment reminder?',
                 text: 'Send reminder to ' + studentName + ' for ' + courseName + ' (Deadline: ' + (btn.dataset.deadline || '—') + ').',
                 icon: 'question',
-                showCancelButton: true,
-                confirmButtonText: 'Send Reminder'
+                inputLabel: 'Reminder Note / Reason *',
+                inputPlaceholder: 'Enter note or reason for sending this reminder...',
+                confirmButtonText: 'Send Reminder',
+                emptyMessage: 'Please enter a note/reason before sending the reminder.'
               }).then(function (result) {
                 if (!result.isConfirmed) return;
                 postFinanceJson(
                   '/finance/students/' + encodeURIComponent(ledgerId) + '/remind',
-                  { channel: 'email' },
+                  { channel: 'email', note: result.value },
                   'Reminder Failed',
                   'Unable to send reminder.',
                   'Network error while sending reminder.',
@@ -1985,17 +2065,19 @@
           // Manual deadline & auto-deny cycle trigger
           document.querySelectorAll('.btn-run-deadline-check').forEach(function (btn) {
             btn.addEventListener('click', function () {
-              Swal.fire({
+              promptMandatorySwalNote({
                 title: 'Run deadline & auto-deny check?',
                 text: 'Dispatches due active reminders and auto-denies course access on expired deadlines.',
                 icon: 'warning',
-                showCancelButton: true,
-                confirmButtonText: 'Run Check'
+                inputLabel: 'Execution Note / Reason *',
+                inputPlaceholder: 'Enter reason/note for running this manual deadline check...',
+                confirmButtonText: 'Run Check',
+                emptyMessage: 'Please enter a note/reason before running the deadline check.'
               }).then(function (result) {
                 if (!result.isConfirmed) return;
                 postFinanceJson(
                   '/finance/students/run-deadline-check',
-                  {},
+                  { note: result.value },
                   'Check Failed',
                   'Unable to run deadline check.',
                   'Network error while running deadline check.',
@@ -2381,9 +2463,13 @@
             addStudentForm.addEventListener('submit', function (e) {
               e.preventDefault();
               if (!recalculateAddTotals()) return;
+              var noteVal = requireFieldNote(
+                'addStudentNote',
+                'Please enter an enrollment / fee note before saving.'
+              );
+              if (!noteVal) return;
               var methodVal = document.getElementById('addStudentMethod')?.value || 'cash';
-              var refVal = document.getElementById('addStudentRef')?.value || '';
-              var noteVal = document.getElementById('addStudentNote')?.value || '';
+              var refVal = String(document.getElementById('addStudentRef')?.value || '').trim();
               var selectedCourses = getCheckedCourses().map(function (entry) {
                 return {
                   courseId: entry.courseId,
@@ -2397,12 +2483,12 @@
               postFinanceJson(
                 '/finance/students/add',
                 {
-                  Name: document.getElementById('addStudentName')?.value || '',
-                  email: document.getElementById('addStudentEmail')?.value || '',
-                  Phone_Number: document.getElementById('addStudentPhone')?.value || '',
+                  Name: String(document.getElementById('addStudentName')?.value || '').trim(),
+                  email: String(document.getElementById('addStudentEmail')?.value || '').trim(),
+                  Phone_Number: String(document.getElementById('addStudentPhone')?.value || '').trim(),
                   Start_Date: document.getElementById('addStudentStartDate')?.value || '',
                   End_Date: document.getElementById('addStudentEndDate')?.value || '',
-                  Duration: document.getElementById('addStudentDuration')?.value || '',
+                  Duration: String(document.getElementById('addStudentDuration')?.value || '').trim(),
                   courses: selectedCourses,
                   method: methodVal,
                   reference: refVal,
@@ -2458,6 +2544,8 @@
                 document.getElementById('editStudentDuration').value = summary.duration || '';
                 document.getElementById('editStudentStartDate').value = summary.startDate ? String(summary.startDate).slice(0, 10) : '';
                 document.getElementById('editStudentEndDate').value = summary.endDate ? String(summary.endDate).slice(0, 10) : '';
+                var editNoteEl = document.getElementById('editStudentNote');
+                if (editNoteEl) editNoteEl.value = '';
 
                 if (editQuickCoursesBtn) {
                   editQuickCoursesBtn.classList.toggle('d-none', !Array.isArray(summary.courseSummaries) || !summary.courseSummaries.length);
@@ -2526,14 +2614,20 @@
                 e.preventDefault();
                 var sId = document.getElementById('editStudentId')?.value || '';
                 if (!sId) return;
+                var editNote = requireFieldNote(
+                  'editStudentNote',
+                  'Please enter a reason/note for updating student details.'
+                );
+                if (!editNote) return;
                 postFinanceJson(
                   '/finance/students/student/' + encodeURIComponent(sId) + '/update',
                   {
-                    Name: document.getElementById('editStudentName')?.value || '',
-                    Phone_Number: document.getElementById('editStudentPhone')?.value || '',
+                    Name: String(document.getElementById('editStudentName')?.value || '').trim(),
+                    Phone_Number: String(document.getElementById('editStudentPhone')?.value || '').trim(),
                     Start_Date: document.getElementById('editStudentStartDate')?.value || '',
                     End_Date: document.getElementById('editStudentEndDate')?.value || '',
-                    Duration: document.getElementById('editStudentDuration')?.value || ''
+                    Duration: String(document.getElementById('editStudentDuration')?.value || '').trim(),
+                    note: editNote
                   },
                   'Update Failed',
                   'Unable to update student details.',

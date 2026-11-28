@@ -368,6 +368,7 @@ router.post(
           courseId: req.params.courseId,
           feeDeadline: req.body.feeDeadline ?? req.body.deadline ?? '',
           autoDenyOnDeadline: req.body.autoDenyOnDeadline,
+          note: req.body.note ?? req.body.reason ?? '',
         },
         actor
       );
@@ -388,6 +389,7 @@ router.post(
           autoDenyOnDeadline: result.autoDenyOnDeadline,
           matchedCount: result.matchedCount,
           modifiedCount: result.modifiedCount,
+          note: result.note,
         },
       });
 
@@ -553,6 +555,7 @@ router.post(
     paidAmount: result.paidAmount,
     pendingAmount: result.pendingAmount,
     totalPaidAcrossCourses: result.totalPaidAcrossCourses,
+    note: result.note,
   },
 });
 
@@ -606,6 +609,7 @@ router.post(
           studentPhone: result.studentPhone,
           duration: result.duration,
           updatedLedgersCount: result.updatedLedgersCount,
+          note: result.note,
         },
       });
 
@@ -654,6 +658,7 @@ router.post(
           amount: result.payment.amount,
           method: result.payment.method,
           reference: result.payment.reference,
+          note: result.payment.note,
           paidAmount: result.paidAmount,
           pendingAmount: result.pendingAmount,
           status: result.status,
@@ -708,6 +713,7 @@ router.post(
           accessRestored: result.accessRestored,
           alreadyPaid: result.alreadyPaid,
           status: result.status,
+          note: result.note,
         },
       });
 
@@ -764,6 +770,7 @@ router.post(
           accessRestoredCount: result.accessRestoredCount,
           method: result.method,
           reference: result.reference,
+          note: result.note,
         },
       });
 
@@ -817,6 +824,7 @@ router.post(
           paidAmount: result.paidAmount,
           pendingAmount: result.pendingAmount,
           status: result.status,
+          note: result.note,
         },
       });
 
@@ -856,7 +864,7 @@ router.post(
         : (req.body.action === 'deny' || req.body.action === 'denied');
       const result = await financeLedgerHelper.setCourseFeeAccess(
         req.params.ledgerId,
-        { denied, reason: req.body.reason || '' },
+        { denied, reason: req.body.reason ?? req.body.note ?? '' },
         actor
       );
 
@@ -866,14 +874,14 @@ router.post(
         entityId: result.ledgerId,
         entityName: result.studentEmail || result.studentName,
         message: result.feeAccessDenied
-          ? `Denied course access on "${result.courseName}" (${result.feeAccessReason})`
-          : `Restored course access on "${result.courseName}"`,
+          ? `Denied course access on "${result.courseName}" (${result.actionReason})`
+          : `Restored course access on "${result.courseName}" (${result.actionReason})`,
         metadata: {
           studentId: result.studentId,
           courseId: result.courseId,
           feeAccessDenied: result.feeAccessDenied,
           accessStatus: result.accessStatus,
-          reason: result.feeAccessReason,
+          reason: result.actionReason,
           pendingAmount: result.pendingAmount,
         },
       });
@@ -915,7 +923,7 @@ router.post(
     const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
     try {
       const actor = res.locals.sessionFinance;
-      const reason = String(req.body.reason || '').trim();
+      const reason = String(req.body.reason ?? req.body.note ?? '').trim();
       if (reason.length < 10) {
         throw new Error('A written reason of at least 10 characters is required to remove a student from a course.');
       }
@@ -972,6 +980,22 @@ router.post(
   verifyCsrf,
   async (req, res) => {
     const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    let executionNote = '';
+    try {
+      executionNote = financeLedgerHelper.requireMandatoryNote(
+        req.body.note ?? req.body.reason,
+        'A note/reason is required when running a deadline check.'
+      );
+    } catch (validationErr) {
+      if (isJson) {
+        return res.status(400).json({ success: false, message: validationErr.message });
+      }
+      if (req.session) {
+        req.session.financeStudentsErr = validationErr.message;
+      }
+      return res.redirect(buildStudentsRedirectUrl(req, 'course'));
+    }
+
     try {
       const cycleResult = await financeScheduler.runFinanceDeadlineCycle();
 
@@ -980,9 +1004,12 @@ router.post(
         entityType: 'finance_scheduler',
         entityName: 'fee-deadline-check',
         message: cycleResult.skipped
-          ? 'Deadline check skipped (already running)'
-          : `Deadline check complete: ${cycleResult.reminders?.sentCount || 0} reminder(s) sent, ${cycleResult.autoDeny?.deniedCount || 0} ledger(s) auto-denied`,
-        metadata: cycleResult,
+          ? `Deadline check skipped (already running) (${executionNote})`
+          : `Deadline check complete: ${cycleResult.reminders?.sentCount || 0} reminder(s) sent, ${cycleResult.autoDeny?.deniedCount || 0} ledger(s) auto-denied (${executionNote})`,
+        metadata: {
+          ...cycleResult,
+          note: executionNote,
+        },
       });
 
       const msg = cycleResult.skipped
@@ -1025,6 +1052,7 @@ router.post(
         {
           feeDeadline: req.body.feeDeadline ?? req.body.deadline ?? '',
           autoDenyOnDeadline: req.body.autoDenyOnDeadline,
+          note: req.body.note ?? req.body.reason ?? '',
         },
         actor
       );
@@ -1042,6 +1070,7 @@ router.post(
           courseId: result.courseId,
           feeDeadline: result.feeDeadline,
           autoDenyOnDeadline: result.autoDenyOnDeadline,
+          note: result.note,
         },
       });
 
@@ -1084,7 +1113,7 @@ router.post(
         req.params.ledgerId,
         {
           channel: req.body.channel || 'email',
-          note: req.body.note || '',
+          note: req.body.note ?? req.body.reason ?? '',
         },
         actor
       );
@@ -1103,6 +1132,7 @@ router.post(
           dispatched: result.dispatched,
           reminderCount: result.reminderCount,
           feeDeadline: result.feeDeadline,
+          note: result.note,
         },
       });
 

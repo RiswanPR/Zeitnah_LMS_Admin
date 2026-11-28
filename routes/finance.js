@@ -38,6 +38,7 @@ router.use((req, res, next) => {
   res.locals.canRecordPayments = permissionsHelper.hasCapability(sessionFinance, 'record_payments');
   res.locals.canEnforceFeeAccess = permissionsHelper.hasCapability(sessionFinance, 'enforce_fee_access');
   res.locals.canViewFinanceReports = permissionsHelper.hasCapability(sessionFinance, 'view_finance_reports');
+  res.locals.canViewAuditLogs = permissionsHelper.hasCapability(sessionFinance, 'view_audit_logs');
   next();
 });
 
@@ -312,6 +313,69 @@ router.post(
       }
       if (req.session) {
         req.session.financeCoursesErr = err.message || 'Failed to update course price.';
+      }
+      return res.redirect('/finance/courses');
+    }
+  }
+);
+
+// POST /finance/courses/:courseId/deadline — Bulk Set or Clear Course Fee Deadlines
+router.post(
+  '/courses/:courseId/deadline',
+  verifyFinanceLogin,
+  requireCapability('enforce_fee_access'),
+  validateObjectIds(['courseId']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const actor = res.locals.sessionFinance;
+      const result = await financeLedgerHelper.setCourseFeeDeadlines(
+        {
+          courseId: req.params.courseId,
+          feeDeadline: req.body.feeDeadline ?? req.body.deadline ?? '',
+          autoDenyOnDeadline: req.body.autoDenyOnDeadline,
+        },
+        actor
+      );
+
+      const actionDesc = result.feeDeadline
+        ? `Set fee deadline for "${result.courseName}" to ${new Date(result.feeDeadline).toISOString().slice(0, 10)} (auto-deny: ${result.autoDenyOnDeadline}) across ${result.modifiedCount} unpaid ledger(s)`
+        : `Cleared fee deadline for "${result.courseName}" (${result.modifiedCount} ledger(s) updated)`;
+
+      logAudit(req, {
+        action: 'finance.course.deadline.update',
+        entityType: 'course_pricing',
+        entityId: result.courseId,
+        entityName: result.courseName,
+        message: actionDesc,
+        metadata: {
+          courseId: result.courseId,
+          feeDeadline: result.feeDeadline,
+          autoDenyOnDeadline: result.autoDenyOnDeadline,
+          matchedCount: result.matchedCount,
+          modifiedCount: result.modifiedCount,
+        },
+      });
+
+      const msg = result.feeDeadline
+        ? `Updated course fee deadline for "${result.courseName}" (${result.modifiedCount} unpaid ledger(s) updated).`
+        : `Cleared course fee deadline for "${result.courseName}" (${result.modifiedCount} ledger(s) updated).`;
+
+      if (isJson) {
+        return res.json({ success: true, data: result, message: msg });
+      }
+      if (req.session) {
+        req.session.financeCoursesSuccess = msg;
+      }
+      return res.redirect('/finance/courses');
+    } catch (err) {
+      logger.error('Set Course Fee Deadline Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      if (req.session) {
+        req.session.financeCoursesErr = err.message || 'Failed to update course fee deadline.';
       }
       return res.redirect('/finance/courses');
     }
@@ -938,6 +1002,43 @@ router.get(
     } catch (err) {
       logger.error('Finance Report Export Error:', err.message);
       return res.status(500).render('error', { message: 'Unable to export finance report CSV.' });
+    }
+  }
+);
+
+// GET /finance/audit — Finance Audit Logs
+router.get(
+  '/audit',
+  verifyFinanceLogin,
+  requireCapability('view_audit_logs'),
+  async (req, res) => {
+    try {
+      const data = await financeHelper.getFinanceAuditLogs({
+        search: req.query.search || '',
+        action: req.query.action || 'all',
+        entityType: req.query.entityType || 'all',
+        status: req.query.status || 'all',
+        fromDate: req.query.fromDate || '',
+        toDate: req.query.toDate || '',
+        page: req.query.page || 1,
+        limit: req.query.limit || 25,
+      });
+
+      return res.render('finance/audit', {
+        financePanel: true,
+        admins: false,
+        teacherPanel: false,
+        currentPage: 'audit',
+        logs: data.logs,
+        summary: data.summary,
+        filters: data.filters,
+        pagination: data.pagination,
+        actionOptions: data.actionOptions,
+        entityOptions: data.entityOptions,
+      });
+    } catch (err) {
+      logger.error('Finance Audit Logs Error:', err.message);
+      return res.status(500).render('error', { message: 'Unable to load finance audit logs.' });
     }
   }
 );

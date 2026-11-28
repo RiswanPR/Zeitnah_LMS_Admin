@@ -1,0 +1,159 @@
+<div class="container-fluid">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <h2 class="mb-1" style="font-weight:800;color:var(--text);">
+        <i class="fa-solid fa-clipboard-list me-2" style="color:#9fd5b2;"></i> Finance Audit Logs
+      </h2>
+      <p class="mb-0 text-muted">Inspect finance portal activity, fee settlements, deadline changes, and access enforcement</p>
+    </div>
+    <a href="/finance/reports" class="btn btn-sm zn-fin-btn-outline">
+      <i class="fa-solid fa-chart-line me-1"></i> Finance Reports
+    </a>
+  </div>
+
+  <!-- SUMMARY CARDS -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-3 col-sm-6">
+      <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #12314c;border-radius:14px;">
+        <small class="text-muted">Matching Events</small>
+        <strong class="fs-4">{{summary.total}}</strong>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #9fd5b2;border-radius:14px;">
+        <small class="text-muted">Successful</small>
+        <strong class="fs-4 zn-fin-text-collected">{{summary.successCount}}</strong>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #f6ed4a;border-radius:14px;">
+        <small class="text-muted">Failed / Blocked</small>
+        <strong class="fs-4 zn-fin-text-pending">{{summary.failedCount}}</strong>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <div class="card p-3 h-100" style="background:var(--surface);border:1px solid var(--border);border-top:3px solid #12314c;border-radius:14px;">
+        <small class="text-muted">Page Window</small>
+        <strong class="fs-4">{{pagination.page}} / {{pagination.totalPages}}</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILTERS -->
+  <form method="GET" action="/finance/audit" class="card p-3 mb-4"
+    style="background:var(--surface);border:1px solid var(--border);border-radius:14px;">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small text-muted mb-1">Search</label>
+        <input type="text" name="search" value="{{filters.search}}" class="form-control"
+          placeholder="Actor, student, course, action, or message...">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-muted mb-1">Category / Action</label>
+        <select name="action" class="form-select form-control">
+          <option value="all" {{#ifEquals filters.action 'all'}}selected{{/ifEquals}}>All Finance Actions</option>
+          {{#each actionOptions}}
+          <option value="{{this.value}}" {{#ifEquals ../filters.action this.value}}selected{{/ifEquals}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small text-muted mb-1">Entity</label>
+        <select name="entityType" class="form-select form-control">
+          <option value="all" {{#ifEquals filters.entityType 'all'}}selected{{/ifEquals}}>All Entities</option>
+          {{#each entityOptions}}
+          <option value="{{this.value}}" {{#ifEquals ../filters.entityType this.value}}selected{{/ifEquals}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <div class="col-md-1">
+        <label class="form-label small text-muted mb-1">Status</label>
+        <select name="status" class="form-select form-control">
+          <option value="all" {{#ifEquals filters.status 'all'}}selected{{/ifEquals}}>All</option>
+          <option value="success" {{#ifEquals filters.status 'success'}}selected{{/ifEquals}}>Success</option>
+          <option value="failed" {{#ifEquals filters.status 'failed'}}selected{{/ifEquals}}>Failed</option>
+        </select>
+      </div>
+      <div class="col-md-1">
+        <label class="form-label small text-muted mb-1">From</label>
+        <input type="date" name="fromDate" value="{{filters.fromDate}}" class="form-control">
+      </div>
+      <div class="col-md-1">
+        <label class="form-label small text-muted mb-1">To</label>
+        <input type="date" name="toDate" value="{{filters.toDate}}" class="form-control">
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn zn-fin-btn-primary flex-grow-1">Apply</button>
+        <a href="/finance/audit" class="btn zn-fin-btn-outline">Reset</a>
+      </div>
+    </div>
+  </form>
+
+  <!-- AUDIT TABLE -->
+  <div class="card p-3" style="background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow-x:auto;">
+    {{#if logs.length}}
+    <table class="table table-borderless align-middle mb-0" style="color:var(--text);">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border);color:var(--muted);font-size:12px;text-transform:uppercase;">
+          <th>Time</th>
+          <th>Action</th>
+          <th>Entity</th>
+          <th>Actor</th>
+          <th>Status</th>
+          <th>Summary</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each logs}}
+        <tr style="border-bottom:1px solid var(--border);">
+          <td class="text-nowrap small">
+            {{#if this.createdAt}}{{formatDateTime this.createdAt}}{{else}}—{{/if}}
+          </td>
+          <td>
+            <span class="badge" style="background:#12314c;color:#ffffff;font-weight:700;">{{this.action}}</span>
+          </td>
+          <td>
+            <strong class="d-block small">{{this.entityType}}</strong>
+            {{#if this.entityName}}
+            <small class="text-muted">{{this.entityName}}</small>
+            {{/if}}
+          </td>
+          <td>
+            <strong class="d-block small">{{this.actorName}}</strong>
+            {{#if this.actorEmail}}
+            <small class="text-muted">{{this.actorEmail}}</small>
+            {{/if}}
+          </td>
+          <td>
+            {{#ifEquals this.status 'failed'}}
+            <span class="badge zn-fin-badge-pending">Failed</span>
+            {{else}}
+            <span class="badge zn-fin-badge-paid">Success</span>
+            {{/ifEquals}}
+          </td>
+          <td class="small">{{this.message}}</td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+    {{else}}
+    <div class="text-center py-5 text-muted">No finance audit logs match your filters.</div>
+    {{/if}}
+
+    {{#if (gt pagination.totalPages 1)}}
+    <div class="d-flex justify-content-between align-items-center mt-3 pt-3" style="border-top:1px solid var(--border);">
+      <small class="text-muted">Page {{pagination.page}} of {{pagination.totalPages}} ({{pagination.total}} records)</small>
+      <div class="d-flex gap-2">
+        {{#if pagination.hasPrev}}
+        <a href="/finance/audit?page={{pagination.prevPage}}&search={{encodeURIComponent filters.search}}&action={{encodeURIComponent filters.action}}&entityType={{encodeURIComponent filters.entityType}}&status={{encodeURIComponent filters.status}}&fromDate={{encodeURIComponent filters.fromDate}}&toDate={{encodeURIComponent filters.toDate}}"
+          class="btn btn-sm zn-fin-btn-outline">Previous</a>
+        {{/if}}
+        {{#if pagination.hasNext}}
+        <a href="/finance/audit?page={{pagination.nextPage}}&search={{encodeURIComponent filters.search}}&action={{encodeURIComponent filters.action}}&entityType={{encodeURIComponent filters.entityType}}&status={{encodeURIComponent filters.status}}&fromDate={{encodeURIComponent filters.fromDate}}&toDate={{encodeURIComponent filters.toDate}}"
+          class="btn btn-sm zn-fin-btn-outline">Next</a>
+        {{/if}}
+      </div>
+    </div>
+    {{/if}}
+  </div>
+</div>

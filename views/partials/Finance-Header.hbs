@@ -53,6 +53,13 @@
             <span>Finance Reports</span>
         </a>
         {{/if}}
+
+        {{#if (or canViewAuditLogs isSuperuser)}}
+        <a href="/finance/audit" class="{{#ifEquals currentPage 'audit'}}active{{/ifEquals}}">
+            <i class="fa-solid fa-clipboard-list"></i>
+            <span>Audit Logs</span>
+        </a>
+        {{/if}}
     </nav>
 
     <!-- FOOTER -->

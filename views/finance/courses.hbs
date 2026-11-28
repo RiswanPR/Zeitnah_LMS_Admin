@@ -51,6 +51,7 @@
           <th>#</th>
           <th>Course</th>
           <th>Price</th>
+          <th>Fee Deadline</th>
           <th>Enrolled</th>
           <th>Ledgers</th>
           <th>Collected</th>
@@ -72,18 +73,40 @@
             <small class="d-block text-muted">{{this.feeNotes}}</small>
             {{/if}}
           </td>
+          <td>
+            {{#if this.feeDeadline}}
+            <span class="badge zn-fin-badge-partial">{{formatDate this.feeDeadline}}</span>
+            {{#if this.autoDenyOnDeadline}}
+            <small class="d-block zn-fin-text-pending mt-1">Auto-deny active</small>
+            {{/if}}
+            {{else}}
+            <span class="text-muted small">None</span>
+            {{/if}}
+            {{#if (gt this.deadlineLedgersCount 0)}}
+            <small class="d-block text-muted">{{this.deadlineLedgersCount}} / {{this.activeUnpaidCount}} unpaid</small>
+            {{/if}}
+          </td>
           <td>{{this.enrolledCount}}</td>
           <td>{{this.ledgerCount}}</td>
           <td class="zn-fin-text-collected fw-semibold">{{this.collectedFees}}</td>
           <td class="zn-fin-text-pending fw-semibold">{{this.pendingFees}}</td>
           <td>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2">
               <a href="/finance/students?courseId={{this._id}}" class="btn btn-sm zn-fin-btn-outline">Ledgers</a>
               {{#if (or ../canManageCoursePricing ../isSuperuser)}}
-                class="btn btn-sm zn-fin-btn-primary btn-edit-course-price" data-course-id="{{this._id}}"
-                data-course-name="{{this.name}}" data-course-price="{{this.price}}"
+              <button type="button" class="btn btn-sm zn-fin-btn-primary btn-edit-course-price"
+                data-course-id="{{this._id}}" data-course-name="{{this.name}}" data-course-price="{{this.price}}"
                 data-course-currency="{{this.currency}}" data-course-notes="{{this.feeNotes}}">
                 Edit Price
+              </button>
+              {{/if}}
+              {{#if (or ../canEnforceFeeAccess ../isSuperuser)}}
+              <button type="button" class="btn btn-sm zn-fin-btn-yellow btn-set-course-deadline"
+                data-course-id="{{this._id}}" data-course-name="{{this.name}}"
+                data-deadline="{{#if this.feeDeadline}}{{formatDate this.feeDeadline}}{{/if}}"
+                data-auto-deny="{{this.autoDenyOnDeadline}}"
+                data-unpaid-count="{{this.activeUnpaidCount}}">
+                Set Deadline
               </button>
               {{/if}}
             </div>
@@ -121,8 +144,8 @@
             <label for="courseFeeNotesInput" class="form-label">Fee Notes (optional)</label>
             <textarea id="courseFeeNotesInput" class="form-control" rows="2" maxlength="500"></textarea>
           </div>
-          <small class="text-muted">Updating course pricing applies to new enrollments and keeps existing student fee
-            ledgers unchanged.</small>
+          <small class="text-muted">Updating course pricing applies to new enrollments and syncs active
+            unpaid/partial ledgers while preserving completed payments and discounts.</small>
         </div>
         <div class="modal-footer" style="border-top:1px solid var(--border);">
           <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
@@ -133,19 +156,70 @@
   </div>
 </div>
 
+<!-- BULK SET COURSE FEE DEADLINE MODAL -->
+<div class="modal fade" id="courseDeadlineModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content" style="background:var(--surface);color:var(--text);border:1px solid var(--border);">
+      <form id="courseDeadlineForm">
+        <input type="hidden" id="deadlineCourseId" value="">
+        <div class="modal-header" style="background:#12314c;color:#ffffff;border-bottom:1px solid rgba(159,213,178,0.25);">
+          <h5 class="modal-title">Course Deadline: <span id="deadlineCourseTitle"></span></h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-3" id="deadlineCourseSummary"></p>
+          <div class="mb-3">
+            <label for="courseDeadlineDateInput" class="form-label">Fee Payment Deadline Date</label>
+            <input type="date" id="courseDeadlineDateInput" class="form-control">
+            <small class="text-muted">Applies to all active unpaid ledgers in this course and future synced enrollments. Leave blank or click Clear to remove.</small>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="courseDeadlineAutoDenyInput">
+            <label class="form-check-label" for="courseDeadlineAutoDenyInput">
+              Automatically deny course access after deadline if pending fees remain
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer" style="border-top:1px solid var(--border);">
+          <button type="button" class="btn zn-fin-btn-outline me-auto" id="clearCourseDeadlineBtn">Clear</button>
+          <button type="button" class="btn zn-fin-btn-outline" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn zn-fin-btn-yellow">Save Course Deadline</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script id="financeCoursesData" type="application/json">{{{safeJson courses}}}</script>
 <script>
   document.addEventListener('DOMContentLoaded', function () {
+    var coursesPayload = [];
+    try {
+      coursesPayload = JSON.parse(document.getElementById('financeCoursesData')?.textContent || '[]');
+    } catch (e) {
+      coursesPayload = [];
+    }
+    var courseMap = new Map();
+    if (Array.isArray(coursesPayload)) {
+      coursesPayload.forEach(function (c) {
+        if (c && c._id) courseMap.set(String(c._id), c);
+      });
+    }
+
     var modalEl = document.getElementById('editCoursePriceModal');
     var formEl = document.getElementById('editCoursePriceForm');
+    var deadlineModalEl = document.getElementById('courseDeadlineModal');
+    var deadlineFormEl = document.getElementById('courseDeadlineForm');
+    var clearDeadlineBtn = document.getElementById('clearCourseDeadlineBtn');
 
     document.querySelectorAll('.btn-edit-course-price').forEach(function (btn) {
       btn.addEventListener('click', function () {
+        var course = courseMap.get(String(btn.dataset.courseId || ''));
         document.getElementById('priceCourseId').value = btn.dataset.courseId || '';
-        document.getElementById('priceCourseTitle').textContent = btn.dataset.courseName || 'Course';
-        document.getElementById('coursePriceInput').value = btn.dataset.coursePrice || '0';
-        document.getElementById('courseCurrencyInput').value = btn.dataset.courseCurrency || 'INR';
-        document.getElementById('courseFeeNotesInput').value = btn.dataset.courseNotes || '';
+        document.getElementById('priceCourseTitle').textContent = course?.name || btn.dataset.courseName || 'Course';
+        document.getElementById('coursePriceInput').value = course ? String(course.price ?? 0) : (btn.dataset.coursePrice || '0');
+        document.getElementById('courseCurrencyInput').value = course?.currency || btn.dataset.courseCurrency || 'INR';
+        document.getElementById('courseFeeNotesInput').value = course?.feeNotes || btn.dataset.courseNotes || '';
         if (window.bootstrap?.Modal && modalEl) {
           window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
@@ -181,6 +255,67 @@
           .catch(function () {
             Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while updating course price.' });
           });
+      });
+    }
+
+    var submitCourseDeadline = function (courseId, payload) {
+      fetch('/finance/courses/' + encodeURIComponent(courseId) + '/deadline', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-Token': window.getCsrfToken ? window.getCsrfToken() : ''
+        },
+        body: JSON.stringify(payload)
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.success) {
+            return Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'Failed to save course fee deadline.' });
+          }
+          window.location.reload();
+        })
+        .catch(function () {
+          Swal.fire({ icon: 'error', title: 'Error', text: 'Network error while saving course fee deadline.' });
+        });
+    };
+
+    document.querySelectorAll('.btn-set-course-deadline').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var cId = String(btn.dataset.courseId || '');
+        var course = courseMap.get(cId);
+        var courseName = course?.name || btn.dataset.courseName || 'Course';
+        var unpaidCount = course ? Number(course.activeUnpaidCount || 0) : Number(btn.dataset.unpaidCount || 0);
+        document.getElementById('deadlineCourseId').value = cId;
+        document.getElementById('deadlineCourseTitle').textContent = courseName;
+        document.getElementById('deadlineCourseSummary').textContent =
+          'Active unpaid student ledgers in this course: ' + unpaidCount;
+        document.getElementById('courseDeadlineDateInput').value = btn.dataset.deadline || '';
+        document.getElementById('courseDeadlineAutoDenyInput').checked =
+          course ? Boolean(course.autoDenyOnDeadline) : (btn.dataset.autoDeny === 'true');
+        if (window.bootstrap?.Modal && deadlineModalEl) {
+          window.bootstrap.Modal.getOrCreateInstance(deadlineModalEl).show();
+        }
+      });
+    });
+
+    if (deadlineFormEl) {
+      deadlineFormEl.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var cId = document.getElementById('deadlineCourseId').value;
+        var deadlineVal = document.getElementById('courseDeadlineDateInput').value;
+        submitCourseDeadline(cId, {
+          feeDeadline: deadlineVal,
+          autoDenyOnDeadline: Boolean(deadlineVal && document.getElementById('courseDeadlineAutoDenyInput').checked)
+        });
+      });
+    }
+
+    if (clearDeadlineBtn) {
+      clearDeadlineBtn.addEventListener('click', function () {
+        var cId = document.getElementById('deadlineCourseId').value;
+        if (!cId) return;
+        submitCourseDeadline(cId, { feeDeadline: '', autoDenyOnDeadline: false });
       });
     }
   });

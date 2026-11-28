@@ -5,6 +5,7 @@ const bcrypt = require('bcrypt');
 const { deleteFromS3, extractPathFromUrl } = require('../config/s3-storage');
 const { decorateProfileImage } = require('./image-url-helper');
 const usernameHelper = require('./username-helper');
+const financeLedgerHelper = require('./finance-ledger-helper');
 const {
     MAX_UNPAGINATED_LIMIT,
     hasPaginationParams,
@@ -60,10 +61,15 @@ const buildCourseEnrollment = (course, dates, duration, existingCourse = null) =
         ? Math.round((watchedClasses / totalClasses) * 100)
         : 0;
 
+    const canonicalFee = Math.max(
+        0,
+        Math.round((Number(course.price ?? course.Total_Fees ?? course.courseFee) || 0) * 100) / 100
+    );
+
     return {
         courseId: course._id.toString(),
         courseName: course.name,
-        courseFee: course.Total_Fees,
+        courseFee: canonicalFee,
         Start_Date: dates.startDate,
         End_Date: dates.endDate,
         duration,
@@ -156,6 +162,7 @@ module.exports = {
                     update.role = (existing.role || 'student').toLowerCase();
                 }
                 await users.updateOne({ _id: existing._id }, { $set: update });
+                await financeLedgerHelper.syncStudentFeeLedgers({ studentId: String(existing._id) });
                 return callback(existing._id, false); // isNew = false
             }
 
@@ -180,6 +187,7 @@ module.exports = {
                 usernameChangedAt: new Date(),
                 createdAt: new Date()
             });
+            await financeLedgerHelper.syncStudentFeeLedgers({ studentId: String(result.insertedId) });
             callback(result.insertedId, true); // isNew = true
         } catch (err) {
             callback(false, false);
@@ -405,7 +413,7 @@ module.exports = {
                                         ));
                                         const name = String(data.Name || data.name || '').trim();
 
-                                        return db.get()
+                                        const updateResult = await db.get()
                                             .collection(collection.STUDENTS_COLLECTION)
                                             .updateOne(
                                                 { _id: new ObjectId(id) },
@@ -427,6 +435,8 @@ module.exports = {
                                                     }
                                                 }
                                             );
+                                        await financeLedgerHelper.syncStudentFeeLedgers({ studentId: String(id) });
+                                        return updateResult;
                                     },
 
                                         // Store Firebase public URL for student profile image

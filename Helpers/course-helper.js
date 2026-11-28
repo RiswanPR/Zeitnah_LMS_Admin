@@ -96,11 +96,20 @@ module.exports = {
                 .collection(collection.COURSE_COLLECTION)
                 .countDocuments();
 
+            const cleanFee = Math.max(
+                0,
+                Math.round((Number(course.Total_Fees ?? course.price ?? course.courseFee) || 0) * 100) / 100
+            );
+            const cleanCurrency = String(course.currency || 'INR').trim().toUpperCase() || 'INR';
+
             let data = await db.get()
                 .collection(collection.COURSE_COLLECTION)
                 .insertOne({
                     name: String(course.name || '').trim(),
-                    Total_Fees: Math.max(0, Number(course.Total_Fees) || 0),
+                    Total_Fees: cleanFee,
+                    price: cleanFee,
+                    courseFee: cleanFee,
+                    currency: cleanCurrency,
                     accessType: course.accessType === 'paid' ? 'paid' : 'free',
                     type: course.type || 'online',
                     description: String(course.description || '').trim(),
@@ -255,21 +264,69 @@ module.exports = {
                                 throw new Error('Invalid course id');
                             }
 
-                            await db.get()
-                                .collection(collection.COURSE_COLLECTION)
-                                .updateOne(
-                                    { _id: new ObjectId(courseId) },
-                                    {
-                                        $set: {
-                                            name: String(data.name || '').trim(),
-                                            Total_Fees: Math.max(0, Number(data.Total_Fees) || 0),
-                                            type: data.type,
-                                            accessType: data.accessType === 'paid' ? 'paid' : 'free',
-                                            description: String(data.description || '').trim(),
-                                            updatedAt: new Date()
-                                        }
+                            const cId = new ObjectId(courseId);
+                            const coursesCol = db.get().collection(collection.COURSE_COLLECTION);
+                            const existing = await coursesCol.findOne(
+                                { _id: cId },
+                                { projection: { name: 1, Total_Fees: 1, price: 1, courseFee: 1, currency: 1 } }
+                            );
+                            if (!existing) {
+                                throw new Error('Course not found');
+                            }
+
+                            const cleanName = String(data.name || '').trim();
+                            const previousPrice = Math.max(
+                                0,
+                                Math.round(
+                                    (Number(existing.price ?? existing.Total_Fees ?? existing.courseFee) || 0) * 100
+                                ) / 100
+                            );
+                            const rawInputFee = data.Total_Fees ?? data.price ?? data.courseFee;
+                            const hasFeeInput = rawInputFee !== undefined && rawInputFee !== null && String(rawInputFee).trim() !== '';
+                            const cleanFee = hasFeeInput
+                                ? Math.max(0, Math.round((Number(rawInputFee) || 0) * 100) / 100)
+                                : previousPrice;
+                            const cleanCurrency = String(existing.currency || 'INR').trim().toUpperCase() || 'INR';
+                            const now = new Date();
+
+                            const updateOps = {
+                                $set: {
+                                    name: cleanName,
+                                    Total_Fees: cleanFee,
+                                    price: cleanFee,
+                                    courseFee: cleanFee,
+                                    currency: cleanCurrency,
+                                    type: data.type,
+                                    accessType: data.accessType === 'paid' ? 'paid' : 'free',
+                                    description: String(data.description || '').trim(),
+                                    updatedAt: now
+                                }
+                            };
+
+                            if (cleanFee !== previousPrice) {
+                                updateOps.$push = {
+                                    priceHistory: {
+                                        $each: [{
+                                            previousPrice,
+                                            newPrice: cleanFee,
+                                            currency: cleanCurrency,
+                                            note: 'Updated via Admin Panel',
+                                            changedBy: null,
+                                            changedByEmail: '',
+                                            changedAt: now
+                                        }],
+                                        $slice: -25
                                     }
-                                );
+                                };
+                            }
+
+                            await coursesCol.updateOne({ _id: cId }, updateOps);
+
+                            await financeLedgerHelper.syncActiveCourseLedgersPricing(courseId, {
+                                newPrice: cleanFee,
+                                currency: cleanCurrency,
+                                courseName: cleanName
+                            });
 
                             resolve();
 

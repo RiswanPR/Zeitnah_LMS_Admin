@@ -67,7 +67,11 @@ module.exports = {
         try {
             const { ObjectId } = require('mongodb');
             const isValidObjectId = (id) => id && ObjectId.isValid(id) && String(new ObjectId(id)) === String(id);
-            const actor = directActor || req?.session?.admin || req?.session?.teacher || null;
+            const actor = directActor
+                || (req?.originalUrl?.startsWith('/finance')
+                    ? (req?.session?.finance || req?.session?.admin)
+                    : (req?.session?.admin || req?.session?.teacher || req?.session?.finance))
+                || null;
             const actorEmail = actor?.Email || actor?.email || '';
             const scrubbedMeta = scrubSecrets(metadata) || {};
 

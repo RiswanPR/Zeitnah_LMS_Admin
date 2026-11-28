@@ -168,4 +168,121 @@ router.post(
   }
 );
 
+// POST /finance-team/:id/edit
+router.post(
+  '/finance-team/:id/edit',
+  verifyLogin,
+  requireCapability('manage_finance_team'),
+  validateObjectIds(['id']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const updated = await financeHelper.updateFinanceMemberDetails(
+        req.params.id,
+        req.body,
+        req.session.admin
+      );
+      logAudit(req, {
+        action: 'finance_team.update',
+        entityType: 'finance_member',
+        entityId: updated._id,
+        entityName: updated.email,
+        message: `Updated finance member profile for "${updated.name}" (${updated.email})`,
+        metadata: {
+          role: updated.role,
+          capabilities: updated.capabilities,
+        },
+      });
+
+      if (isJson) {
+        return res.json({ success: true, member: updated, message: 'Member details updated.' });
+      }
+      req.session.financeTeamSuccess = `Updated details for ${updated.name}.`;
+      return res.redirect('/finance-team');
+    } catch (err) {
+      logger.error('Edit Finance Member Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      req.session.financeTeamErr = err.message || 'Failed to update finance member.';
+      return res.redirect('/finance-team');
+    }
+  }
+);
+
+// POST /finance-team/:id/reset-password
+router.post(
+  '/finance-team/:id/reset-password',
+  verifyLogin,
+  requireCapability('manage_finance_team'),
+  validateObjectIds(['id']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const updated = await financeHelper.resetFinanceMemberPassword(
+        req.params.id,
+        req.body.password || req.body.newPassword,
+        req.session.admin
+      );
+      logAudit(req, {
+        action: 'finance_team.password_reset',
+        entityType: 'finance_member',
+        entityId: updated._id,
+        entityName: updated.email,
+        message: `Reset password for finance member "${updated.name}" (${updated.email})`,
+      });
+
+      if (isJson) {
+        return res.json({ success: true, member: updated, message: 'Password reset successfully.' });
+      }
+      req.session.financeTeamSuccess = `Password reset for ${updated.name}.`;
+      return res.redirect('/finance-team');
+    } catch (err) {
+      logger.error('Reset Finance Member Password Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      req.session.financeTeamErr = err.message || 'Failed to reset password.';
+      return res.redirect('/finance-team');
+    }
+  }
+);
+
+// POST /finance-team/:id/delete
+router.post(
+  '/finance-team/:id/delete',
+  verifyLogin,
+  requireCapability('manage_finance_team'),
+  validateObjectIds(['id']),
+  verifyCsrf,
+  async (req, res) => {
+    const isJson = Boolean(req.xhr || req.headers?.accept?.indexOf('json') > -1 || req.is?.('json'));
+    try {
+      const removed = await financeHelper.deleteFinanceMember(req.params.id, req.session.admin);
+      logAudit(req, {
+        action: 'finance_team.delete',
+        entityType: 'finance_member',
+        entityId: removed._id,
+        entityName: removed.email,
+        message: `Removed finance team member "${removed.name}" (${removed.email})`,
+      });
+
+      if (isJson) {
+        return res.json({ success: true, member: removed, message: 'Finance team member removed.' });
+      }
+      req.session.financeTeamSuccess = `Removed finance member ${removed.name}.`;
+      return res.redirect('/finance-team');
+    } catch (err) {
+      logger.error('Delete Finance Member Error:', err.message);
+      if (isJson) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      req.session.financeTeamErr = err.message || 'Failed to remove finance member.';
+      return res.redirect('/finance-team');
+    }
+  }
+);
+
 module.exports = router;

@@ -40,7 +40,7 @@
           <div class="zn-fin-stat-icon"><i class="fa-solid fa-file-invoice"></i></div>
         </div>
         <div class="zn-fin-stat-body">
-          <strong class="zn-fin-stat-val">{{summary.totalBilled}}</strong>
+          <strong class="zn-fin-stat-val">{{formatMoney summary.totalBilled}}</strong>
           <span class="zn-fin-stat-sub">{{summary.totalLedgers}} ledgers &middot; {{courseSummary.totalCourses}} courses</span>
         </div>
         <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
@@ -53,7 +53,7 @@
           <div class="zn-fin-stat-icon"><i class="fa-solid fa-indian-rupee-sign"></i></div>
         </div>
         <div class="zn-fin-stat-body">
-          <strong class="zn-fin-stat-val zn-fin-text-collected">{{summary.totalCollected}}</strong>
+          <strong class="zn-fin-stat-val zn-fin-text-collected">{{formatMoney summary.totalCollected}}</strong>
           <span class="zn-fin-stat-sub">Collection Rate: {{summary.collectionRate}}%</span>
         </div>
         <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
@@ -66,7 +66,7 @@
           <div class="zn-fin-stat-icon"><i class="fa-solid fa-hourglass-half"></i></div>
         </div>
         <div class="zn-fin-stat-body">
-          <strong class="zn-fin-stat-val zn-fin-text-pending">{{summary.totalPending}}</strong>
+          <strong class="zn-fin-stat-val zn-fin-text-pending">{{formatMoney summary.totalPending}}</strong>
           <span class="zn-fin-stat-sub">{{summary.partialCount}} partial &middot; {{summary.pendingCount}} unpaid</span>
         </div>
         <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>

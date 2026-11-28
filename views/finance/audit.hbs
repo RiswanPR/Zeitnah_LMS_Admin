@@ -59,14 +59,14 @@
   <!-- FILTERS -->
   <form method="GET" action="/finance/audit" class="zn-fin-toolbar-card mb-4">
     <div class="row g-2 align-items-end">
-      <div class="col-md-3">
-        <label class="form-label small text-muted mb-1">Search</label>
-        <input type="text" name="search" value="{{filters.search}}" class="form-control"
-          placeholder="Actor, student, course, action, or message...">
+      <div class="col-12 col-md-6 col-xl-3" style="min-width:0;">
+        <label for="auditSearchInput" class="form-label small text-muted mb-1">Search</label>
+        <input id="auditSearchInput" type="text" name="search" value="{{filters.search}}" class="form-control"
+          placeholder="Actor, student, course, action, or message..." aria-label="Search audit logs">
       </div>
-      <div class="col-md-2">
-        <label class="form-label small text-muted mb-1">Category / Action</label>
-        <select name="action" class="form-select form-control">
+      <div class="col-12 col-sm-6 col-md-6 col-xl-2" style="min-width:0;">
+        <label for="auditActionFilter" class="form-label small text-muted mb-1">Category / Action</label>
+        <select id="auditActionFilter" name="action" class="form-select form-control" aria-label="Category / Action">
           <option value="all" {{#ifEquals filters.action 'all' }}selected{{/ifEquals}}>All Finance Actions</option>
           {{#each actionOptions}}
           <option value="{{this.value}}" {{#ifEquals ../filters.action this.value}}selected{{/ifEquals}}>{{this.label}}
@@ -74,9 +74,9 @@
           {{/each}}
         </select>
       </div>
-      <div class="col-md-2">
-        <label class="form-label small text-muted mb-1">Entity</label>
-        <select name="entityType" class="form-select form-control">
+      <div class="col-6 col-sm-6 col-md-4 col-xl-2" style="min-width:0;">
+        <label for="auditEntityFilter" class="form-label small text-muted mb-1">Entity</label>
+        <select id="auditEntityFilter" name="entityType" class="form-select form-control" aria-label="Entity">
           <option value="all" {{#ifEquals filters.entityType 'all' }}selected{{/ifEquals}}>All Entities</option>
           {{#each entityOptions}}
           <option value="{{this.value}}" {{#ifEquals ../filters.entityType this.value}}selected{{/ifEquals}}>
@@ -84,23 +84,25 @@
           {{/each}}
         </select>
       </div>
-      <div class="col-md-1">
-        <label class="form-label small text-muted mb-1">Status</label>
-        <select name="status" class="form-select form-control">
+      <div class="col-6 col-sm-4 col-md-2 col-xl-1" style="min-width:0;">
+        <label for="auditStatusFilter" class="form-label small text-muted mb-1">Status</label>
+        <select id="auditStatusFilter" name="status" class="form-select form-control" aria-label="Status">
           <option value="all" {{#ifEquals filters.status 'all' }}selected{{/ifEquals}}>All</option>
           <option value="success" {{#ifEquals filters.status 'success' }}selected{{/ifEquals}}>Success</option>
           <option value="failed" {{#ifEquals filters.status 'failed' }}selected{{/ifEquals}}>Failed</option>
         </select>
       </div>
-      <div class="col-md-1">
-        <label class="form-label small text-muted mb-1">From</label>
-        <input type="date" name="fromDate" value="{{filters.fromDate}}" class="form-control">
+      <div class="col-6 col-sm-4 col-md-3 col-xl-1" style="min-width:0;">
+        <label for="auditFromDate" class="form-label small text-muted mb-1">From</label>
+        <input id="auditFromDate" type="date" name="fromDate" value="{{filters.fromDate}}" class="form-control"
+          aria-label="From Date">
       </div>
-      <div class="col-md-1">
-        <label class="form-label small text-muted mb-1">To</label>
-        <input type="date" name="toDate" value="{{filters.toDate}}" class="form-control">
+      <div class="col-6 col-sm-4 col-md-3 col-xl-1" style="min-width:0;">
+        <label for="auditToDate" class="form-label small text-muted mb-1">To</label>
+        <input id="auditToDate" type="date" name="toDate" value="{{filters.toDate}}" class="form-control"
+          aria-label="To Date">
       </div>
-      <div class="col-md-2 d-flex gap-2">
+      <div class="col-12 col-xl-2 d-flex flex-wrap gap-2">
         <button type="submit" class="btn zn-fin-btn-primary flex-grow-1">Apply</button>
         <a href="/finance/audit" class="btn zn-fin-btn-outline">Reset</a>
       </div>

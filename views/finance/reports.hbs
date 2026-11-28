@@ -20,17 +20,19 @@
   <!-- FILTERS -->
   <form method="GET" action="/finance/reports" class="zn-fin-toolbar-card mb-4">
     <div class="row g-2 align-items-end">
-      <div class="col-md-2">
-        <label class="form-label small text-muted mb-1">From Date</label>
-        <input type="date" name="fromDate" value="{{filters.fromDate}}" class="form-control">
+      <div class="col-12 col-sm-6 col-lg-2">
+        <label for="reportFromDate" class="form-label small text-muted mb-1">From Date</label>
+        <input id="reportFromDate" type="date" name="fromDate" value="{{filters.fromDate}}" class="form-control"
+          aria-label="From Date">
       </div>
-      <div class="col-md-2">
-        <label class="form-label small text-muted mb-1">To Date</label>
-        <input type="date" name="toDate" value="{{filters.toDate}}" class="form-control">
+      <div class="col-12 col-sm-6 col-lg-2">
+        <label for="reportToDate" class="form-label small text-muted mb-1">To Date</label>
+        <input id="reportToDate" type="date" name="toDate" value="{{filters.toDate}}" class="form-control"
+          aria-label="To Date">
       </div>
-      <div class="col-md-3">
-        <label class="form-label small text-muted mb-1">Course</label>
-        <select name="courseId" class="form-select form-control">
+      <div class="col-12 col-md-6 col-lg-3">
+        <label for="reportCourseFilter" class="form-label small text-muted mb-1">Course</label>
+        <select id="reportCourseFilter" name="courseId" class="form-select form-control" aria-label="Course">
           <option value="all">All Courses</option>
           {{#each courses}}
           <option value="{{this._id}}" {{#ifEquals ../filters.courseId this._id}}selected{{/ifEquals}}>{{this.name}}
@@ -38,9 +40,9 @@
           {{/each}}
         </select>
       </div>
-      <div class="col-md-2">
-        <label class="form-label small text-muted mb-1">Fee Status</label>
-        <select name="status" class="form-select form-control">
+      <div class="col-6 col-md-3 col-lg-2">
+        <label for="reportStatusFilter" class="form-label small text-muted mb-1">Fee Status</label>
+        <select id="reportStatusFilter" name="status" class="form-select form-control" aria-label="Fee Status">
           <option value="all" {{#ifEquals filters.status 'all' }}selected{{/ifEquals}}>All Statuses</option>
           <option value="pending_fee" {{#ifEquals filters.status 'pending_fee' }}selected{{/ifEquals}}>Has Pending Fee
           </option>
@@ -51,15 +53,15 @@
           </option>
         </select>
       </div>
-      <div class="col-md-2">
-        <label class="form-label small text-muted mb-1">Course Access</label>
-        <select name="access" class="form-select form-control">
+      <div class="col-6 col-md-3 col-lg-2">
+        <label for="reportAccessFilter" class="form-label small text-muted mb-1">Course Access</label>
+        <select id="reportAccessFilter" name="access" class="form-select form-control" aria-label="Course Access">
           <option value="all" {{#ifEquals filters.access 'all' }}selected{{/ifEquals}}>All Access</option>
           <option value="active" {{#ifEquals filters.access 'active' }}selected{{/ifEquals}}>Active</option>
           <option value="denied" {{#ifEquals filters.access 'denied' }}selected{{/ifEquals}}>Access Denied</option>
         </select>
       </div>
-      <div class="col-md-1 d-flex gap-1">
+      <div class="col-12 col-lg-1 d-flex gap-1">
         <button type="submit" class="btn zn-fin-btn-primary w-100">Go</button>
       </div>
     </div>
@@ -71,7 +73,7 @@
       <div class="zn-fin-stat-card zn-fin-stat-navy">
         <div>
           <small>Total Billed (Net)</small>
-          <strong class="zn-fin-stat-val">{{report.summary.totalBilled}}</strong>
+          <strong class="zn-fin-stat-val">{{formatMoney report.summary.totalBilled}}</strong>
           <span class="text-muted small">{{report.summary.totalLedgers}} ledgers</span>
         </div>
         <div class="zn-fin-stat-icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
@@ -81,7 +83,7 @@
       <div class="zn-fin-stat-card zn-fin-stat-mint">
         <div>
           <small>Collected Revenue</small>
-          <strong class="zn-fin-stat-val zn-fin-text-collected">{{report.summary.totalCollected}}</strong>
+          <strong class="zn-fin-stat-val zn-fin-text-collected">{{formatMoney report.summary.totalCollected}}</strong>
           <span class="text-muted small">{{report.summary.collectionRate}}% collected</span>
         </div>
         <div class="zn-fin-stat-icon"><i class="fa-solid fa-indian-rupee-sign"></i></div>
@@ -91,7 +93,7 @@
       <div class="zn-fin-stat-card zn-fin-stat-yellow">
         <div>
           <small>Pending Dues</small>
-          <strong class="zn-fin-stat-val zn-fin-text-pending">{{report.summary.totalPending}}</strong>
+          <strong class="zn-fin-stat-val zn-fin-text-pending">{{formatMoney report.summary.totalPending}}</strong>
           <span class="text-muted small">{{report.summary.partialCount}} partial · {{report.summary.pendingCount}}
             unpaid</span>
         </div>
@@ -185,9 +187,9 @@
           <tr style="border-bottom:1px solid var(--border);">
             <td><strong>{{this.courseName}}</strong> <small class="text-muted">({{this.currency}})</small></td>
             <td>{{this.studentCount}}</td>
-            <td>{{this.billedFees}}</td>
-            <td class="zn-fin-text-collected fw-semibold">{{this.collectedAmount}}</td>
-            <td class="zn-fin-text-pending fw-semibold">{{this.pendingAmount}}</td>
+            <td class="zn-fin-num-nowrap">{{formatMoney this.billedFees}}</td>
+            <td class="zn-fin-text-collected fw-semibold zn-fin-num-nowrap">{{formatMoney this.collectedAmount}}</td>
+            <td class="zn-fin-text-pending fw-semibold zn-fin-num-nowrap">{{formatMoney this.pendingAmount}}</td>
             <td>{{this.collectionRate}}%</td>
             <td>
               {{#if this.upcomingDeadlineCount}}
@@ -250,8 +252,8 @@
             <td style="max-width:300px;">{{this.removalReason}}</td>
             <td>{{#if this.removedByEmail}}{{this.removedByEmail}}{{else}}Finance{{/if}}</td>
             <td>
-              <span class="zn-fin-text-collected fw-semibold">{{this.currency}} {{this.paidAmount}}</span>
-              <small class="text-muted">/ Pending {{this.pendingAmount}}</small>
+              <span class="zn-fin-text-collected fw-semibold zn-fin-num-nowrap">{{this.currency}} {{formatMoney this.paidAmount}}</span>
+              <small class="text-muted zn-fin-num-nowrap">/ Pending {{formatMoney this.pendingAmount}}</small>
             </td>
           </tr>
           {{/each}}
@@ -290,7 +292,7 @@
               <small class="text-muted">{{this.studentEmail}}</small>
             </td>
             <td>{{this.courseName}}</td>
-            <td class="zn-fin-text-collected fw-semibold">{{this.currency}} {{this.amount}}</td>
+            <td class="zn-fin-text-collected fw-semibold zn-fin-num-nowrap">{{this.currency}} {{formatMoney this.amount}}</td>
             <td><span class="badge zn-fin-badge-partial">{{this.method}}</span></td>
             <td>{{#if this.reference}}{{this.reference}}{{else}}—{{/if}}</td>
           </tr>
@@ -362,7 +364,7 @@
       valLabel.style.textAlign = 'right';
       valLabel.style.fontSize = '12px';
       valLabel.className = 'fw-semibold flex-shrink-0';
-      valLabel.textContent = String(pt.amount || 0) + ' (' + String(pt.count || 0) + ' tx)';
+      valLabel.textContent = Number(pt.amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' (' + String(pt.count || 0) + ' tx)';
 
       row.appendChild(dateLabel);
       row.appendChild(barWrap);

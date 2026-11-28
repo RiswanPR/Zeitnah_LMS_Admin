@@ -940,6 +940,55 @@ const syncStudentFeeLedgers = async ({ courseId = null, studentId = null, actor 
         }
 
         if (existingLedger) {
+          const existingFee =
+            existingLedger.courseFee !== undefined && existingLedger.courseFee !== null
+              ? Math.max(0, roundCurrency(existingLedger.courseFee))
+              : rawFee;
+          const healed = computeLedgerBalances({
+            courseFee: existingFee,
+            discount: existingLedger.discount || 0,
+            paidAmount: existingLedger.paidAmount || 0,
+          });
+          const shouldAutoRestoreSettled =
+            healed.pendingAmount <= 0 &&
+            existingLedger.feeAccessDenied === true &&
+            existingLedger.accessStatus === 'denied_pending_fee';
+
+          const needsBalanceHeal =
+            existingLedger.courseFee === undefined ||
+            roundCurrency(existingLedger.discount) !== healed.discount ||
+            roundCurrency(existingLedger.netFee) !== healed.netFee ||
+            roundCurrency(existingLedger.pendingAmount) !== healed.pendingAmount ||
+            existingLedger.status !== healed.status ||
+            shouldAutoRestoreSettled;
+
+          if (needsBalanceHeal) {
+            const healSet = {
+              courseFee: healed.courseFee,
+              discount: healed.discount,
+              netFee: healed.netFee,
+              paidAmount: healed.paidAmount,
+              pendingAmount: healed.pendingAmount,
+              status: healed.status,
+              updatedAt: now,
+            };
+            if (healed.pendingAmount <= 0) {
+              healSet.feeDeadline = null;
+              healSet.autoDenyOnDeadline = false;
+            }
+            if (shouldAutoRestoreSettled) {
+              healSet.feeAccessDenied = false;
+              healSet.accessStatus = 'active';
+              healSet.feeAccessReason = 'Settled upon balance reconciliation';
+              healSet.feeAccessUpdatedAt = now;
+            }
+            bulkOps.push({
+              updateOne: {
+                filter: { _id: existingLedger._id, removedFromCourse: { $ne: true } },
+                update: { $set: healSet },
+              },
+            });
+          }
           continue;
         }
 
@@ -1165,6 +1214,11 @@ const getStudentLedgers = async ({
       : null;
     const enrollmentEndDate = courseEnrollment?.End_Date || sMeta?.End_Date || d.enrollmentEndDate || null;
     const isEnrollmentExpired = d.accessStatus === 'denied_expired' || isEnrollmentEndDateExpired(enrollmentEndDate);
+    const normalized = computeLedgerBalances({
+      courseFee: d.courseFee ?? Math.max(0, (d.netFee || 0) + (d.discount || 0)),
+      discount: d.discount || 0,
+      paidAmount: d.paidAmount || 0,
+    });
     return {
       _id: String(d._id),
       studentId: String(d.studentId),
@@ -1179,12 +1233,12 @@ const getStudentLedgers = async ({
       enrollmentDuration: String(courseEnrollment?.duration || ''),
       courseName: d.courseName || 'Course',
       currency: d.currency || 'INR',
-      courseFee: roundCurrency(d.courseFee || 0),
-      discount: roundCurrency(d.discount || 0),
-      netFee: roundCurrency(d.netFee ?? Math.max(0, (d.courseFee || 0) - (d.discount || 0))),
-      paidAmount: roundCurrency(d.paidAmount || 0),
-      pendingAmount: roundCurrency(d.pendingAmount || 0),
-      status: d.status || computeFeeStatus(d.netFee || 0, d.paidAmount || 0, d.pendingAmount || 0),
+      courseFee: normalized.courseFee,
+      discount: normalized.discount,
+      netFee: normalized.netFee,
+      paidAmount: normalized.paidAmount,
+      pendingAmount: normalized.pendingAmount,
+      status: removedFromCourse ? (d.status || 'removed') : normalized.status,
       feeAccessDenied,
       accessStatus: d.accessStatus || (feeAccessDenied ? 'denied_pending_fee' : 'active'),
       feeAccessReason: d.feeAccessReason || '',
@@ -1375,11 +1429,16 @@ const getStudentsFeeSummary = async ({
     let latestUpdated = sDoc?.updatedAt || sDoc?.createdAt || null;
 
     const courseSummaries = studentLedgers.map((l) => {
-      const netFee = roundCurrency(l.netFee ?? Math.max(0, (l.courseFee || 0) - (l.discount || 0)));
-      const discount = roundCurrency(l.discount || 0);
-      const paidAmount = roundCurrency(l.paidAmount || 0);
-      const pendingAmount = roundCurrency(l.pendingAmount || 0);
-      const lStatus = l.status || computeFeeStatus(netFee, paidAmount, pendingAmount);
+      const normalized = computeLedgerBalances({
+        courseFee: l.courseFee ?? Math.max(0, (l.netFee || 0) + (l.discount || 0)),
+        discount: l.discount || 0,
+        paidAmount: l.paidAmount || 0,
+      });
+      const netFee = normalized.netFee;
+      const discount = normalized.discount;
+      const paidAmount = normalized.paidAmount;
+      const pendingAmount = normalized.pendingAmount;
+      const lStatus = l.removedFromCourse ? (l.status || 'removed') : normalized.status;
       const denied = Boolean(l.feeAccessDenied);
       const matchedCourseEnrollment = Array.isArray(sDoc?.course)
         ? sDoc.course.find((ce) => String(ce.courseId) === String(l.courseId))

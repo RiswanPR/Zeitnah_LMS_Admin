@@ -2854,4 +2854,105 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
     assert(studentsTemplate.includes('id="bulkBillingModal"'));
     assert(studentsTemplate.includes('students/bulk-update'));
   });
+
+  test('syncStudentFeeLedgers reconciles drifted pendingAmount/status and templates enforce topbar/Record Pay/palette/login guards', async () => {
+    const courseId = new ObjectId();
+    const sFullDiscId = new ObjectId();
+    const sStalePaidId = new ObjectId();
+
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseId,
+      name: 'QS Batch',
+      price: 30000,
+      Total_Fees: 30000,
+      currency: 'INR',
+    });
+
+    const studentsCol = mockDb.collection(collection.STUDENTS_COLLECTION);
+    await studentsCol.insertOne({
+      _id: sFullDiscId,
+      Name: 'App Store Reviewer',
+      email: 'reviewer@zeitnah.test',
+      Paid_Amount: 0,
+      course: [{ courseId: courseId.toString(), courseName: 'QS Batch' }],
+    });
+    await studentsCol.insertOne({
+      _id: sStalePaidId,
+      Name: 'Stale Status Student',
+      email: 'stale@zeitnah.test',
+      Paid_Amount: 0,
+      course: [{ courseId: courseId.toString(), courseName: 'QS Batch' }],
+    });
+
+    const ledgerCol = mockDb.collection(collection.STUDENT_FEES_COLLECTION);
+    await ledgerCol.insertOne({
+      _id: new ObjectId(),
+      studentId: sFullDiscId,
+      courseId,
+      courseName: 'QS Batch',
+      studentName: 'App Store Reviewer',
+      studentEmail: 'reviewer@zeitnah.test',
+      courseFee: 30000,
+      discount: 30000,
+      netFee: 0,
+      paidAmount: 0,
+      pendingAmount: 30000,
+      status: 'paid',
+      feeAccessDenied: true,
+      accessStatus: 'denied_pending_fee',
+      removedFromCourse: false,
+    });
+    await ledgerCol.insertOne({
+      _id: new ObjectId(),
+      studentId: sStalePaidId,
+      courseId,
+      courseName: 'QS Batch',
+      studentName: 'Stale Status Student',
+      studentEmail: 'stale@zeitnah.test',
+      courseFee: 30000,
+      discount: 0,
+      netFee: 30000,
+      paidAmount: 0,
+      pendingAmount: 30000,
+      status: 'paid',
+      removedFromCourse: false,
+    });
+
+    await financeLedgerHelper.syncStudentFeeLedgers({ courseId: courseId.toString() });
+
+    const healedDisc = await mockDb.collection(collection.STUDENT_FEES_COLLECTION).findOne({ studentId: sFullDiscId, courseId });
+    assert.strictEqual(healedDisc.netFee, 0);
+    assert.strictEqual(healedDisc.pendingAmount, 0);
+    assert.strictEqual(healedDisc.status, 'paid');
+    assert.strictEqual(healedDisc.feeAccessDenied, false);
+    assert.strictEqual(healedDisc.accessStatus, 'active');
+
+    const healedStale = await mockDb.collection(collection.STUDENT_FEES_COLLECTION).findOne({ studentId: sStalePaidId, courseId });
+    assert.strictEqual(healedStale.netFee, 30000);
+    assert.strictEqual(healedStale.pendingAmount, 30000);
+    assert.strictEqual(healedStale.status, 'pending');
+
+    // Template & CSS/JS regression guards
+    const finHeader = fs.readFileSync(path.join(__dirname, '../views/partials/Finance-Header.hbs'), 'utf8');
+    assert(finHeader.includes('z-index: 1030;'));
+    assert(finHeader.includes('pointer-events: none;'));
+    assert(finHeader.includes('pointer-events: auto;'));
+    assert(finHeader.includes('profile-box-meta'));
+
+    const loginView = fs.readFileSync(path.join(__dirname, '../views/admin/login.hbs'), 'utf8');
+    assert(loginView.includes('function znTogglePwd()'));
+    assert(!loginView.includes('funct n'));
+
+    const layoutView = fs.readFileSync(path.join(__dirname, '../views/Layout/layout.hbs'), 'utf8');
+    assert(layoutView.includes('--zn-navy: #12314c'));
+    assert(layoutView.includes('--zn-mint: #9fd5b2'));
+    assert(layoutView.includes('--zn-yellow: #f6ed4a'));
+    assert(layoutView.includes('--zn-white: #ffffff'));
+    assert(layoutView.includes('color-scheme: dark'));
+
+    const studentsView = fs.readFileSync(path.join(__dirname, '../views/finance/students.hbs'), 'utf8');
+    assert(!/else\}\}\s*<button[^>]*btn-record-payment/.test(studentsView));
+    const recOccurrences = studentsView.match(/\{\{#if \(gt this\.pendingAmount 0\)\}\}[\s\S]{0,120}btn-record-payment/g) || [];
+    assert.strictEqual(recOccurrences.length, 2);
+  });
 });

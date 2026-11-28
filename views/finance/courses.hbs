@@ -55,7 +55,7 @@
       <div class="zn-fin-stat-card zn-fin-stat-mint">
         <div>
           <small>Collected Fees</small>
-          <strong class="zn-fin-stat-val zn-fin-text-collected">{{summary.totalCollected}}</strong>
+          <strong class="zn-fin-stat-val zn-fin-text-collected">{{formatMoney summary.totalCollected}}</strong>
         </div>
         <div class="zn-fin-stat-icon"><i class="fa-solid fa-indian-rupee-sign"></i></div>
       </div>
@@ -64,7 +64,7 @@
       <div class="zn-fin-stat-card zn-fin-stat-yellow">
         <div>
           <small>Pending Fees</small>
-          <strong class="zn-fin-stat-val zn-fin-text-pending">{{summary.totalPending}}</strong>
+          <strong class="zn-fin-stat-val zn-fin-text-pending">{{formatMoney summary.totalPending}}</strong>
         </div>
         <div class="zn-fin-stat-icon"><i class="fa-solid fa-hourglass-half"></i></div>
       </div>
@@ -83,7 +83,7 @@
               <strong class="d-block fs-6">{{this.name}}</strong>
               <small class="text-muted">{{this.type}} · {{this.duration}}</small>
             </div>
-            <span class="badge zn-fin-badge-paid">{{this.currency}} {{this.price}}</span>
+            <span class="badge zn-fin-badge-paid">{{this.currency}} {{formatMoney this.price}}</span>
           </div>
           <div class="zn-fin-card-body">
             <div class="row g-2 mb-3">
@@ -101,17 +101,17 @@
               </div>
               <div class="col-6">
                 <small class="text-muted d-block">Collected</small>
-                <strong class="zn-fin-text-collected">{{this.collectedFees}}</strong>
+                <strong class="zn-fin-text-collected">{{formatMoney this.collectedFees}}</strong>
               </div>
               <div class="col-6">
                 <small class="text-muted d-block">Pending</small>
-                <strong class="zn-fin-text-pending">{{this.pendingFees}}</strong>
+                <strong class="zn-fin-text-pending">{{formatMoney this.pendingFees}}</strong>
               </div>
             </div>
             {{#if this.autoDenyOnDeadline}}
             <span class="badge zn-fin-badge-pending">Auto-deny active</span>
             {{/if}}
-            {{#if this.feeNotes}}
+            {{#if (isMeaningfulFeeNote this.feeNotes)}}
             <p class="small text-muted mb-0 mt-2">{{this.feeNotes}}</p>
             {{/if}}
           </div>
@@ -164,8 +164,8 @@
             <small class="text-muted">{{this.type}} · {{this.duration}}</small>
           </td>
           <td>
-            <strong>{{this.currency}} {{this.price}}</strong>
-            {{#if this.feeNotes}}
+            <strong class="zn-fin-num-nowrap">{{this.currency}} {{formatMoney this.price}}</strong>
+            {{#if (isMeaningfulFeeNote this.feeNotes)}}
             <small class="d-block text-muted">{{this.feeNotes}}</small>
             {{/if}}
           </td>
@@ -184,8 +184,8 @@
           </td>
           <td>{{this.enrolledCount}}</td>
           <td>{{this.ledgerCount}}</td>
-          <td class="zn-fin-text-collected fw-semibold">{{this.collectedFees}}</td>
-          <td class="zn-fin-text-pending fw-semibold">{{this.pendingFees}}</td>
+          <td class="zn-fin-text-collected fw-semibold zn-fin-num-nowrap">{{formatMoney this.collectedFees}}</td>
+          <td class="zn-fin-text-pending fw-semibold zn-fin-num-nowrap">{{formatMoney this.pendingFees}}</td>
           <td>
             <div class="d-flex flex-wrap gap-2">
               <a href="/finance/courses/{{this._id}}/students" class="btn btn-sm zn-fin-btn-outline">Course Students</a>

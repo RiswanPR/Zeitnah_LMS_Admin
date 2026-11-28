@@ -277,6 +277,18 @@ app.engine(
         return `${secs}s`;
       },
 
+      formatMoney: function (value) {
+        const num = Number(value);
+        if (!Number.isFinite(num)) return '0';
+        const rounded = Math.round(num * 100) / 100;
+        return rounded.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+      },
+
+      isMeaningfulFeeNote: function (value) {
+        const clean = String(value ?? '').trim();
+        return Boolean(clean && clean.toLowerCase() !== 'fee');
+      },
+
       includes: function (arr, item) {
         if (!arr) return false;
         if (Array.isArray(arr)) {

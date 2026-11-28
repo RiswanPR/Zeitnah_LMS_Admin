@@ -92,7 +92,7 @@
           <div class="zn-fin-stat-icon"><i class="fa-solid fa-indian-rupee-sign"></i></div>
         </div>
         <div class="zn-fin-stat-body">
-          <strong class="zn-fin-stat-val zn-fin-text-collected">{{stats.totalCollected}}</strong>
+          <strong class="zn-fin-stat-val zn-fin-text-collected">{{formatMoney stats.totalCollected}}</strong>
         </div>
         <div class="zn-fin-stat-bar">
           <div class="zn-fin-stat-bar-fill"></div>
@@ -106,7 +106,7 @@
           <div class="zn-fin-stat-icon"><i class="fa-solid fa-hourglass-half"></i></div>
         </div>
         <div class="zn-fin-stat-body">
-          <strong class="zn-fin-stat-val zn-fin-text-pending">{{stats.totalPending}}</strong>
+          <strong class="zn-fin-stat-val zn-fin-text-pending">{{formatMoney stats.totalPending}}</strong>
         </div>
         <div class="zn-fin-stat-bar">
           <div class="zn-fin-stat-bar-fill"></div>
@@ -163,10 +163,10 @@
     <div class="row g-2 align-items-center">
       <div class="col-12 col-md-6 col-lg-3">
         <input type="text" name="search" value="{{filters.search}}" class="form-control"
-          placeholder="Search student name, email, or course...">
+          placeholder="Search student name, email, or course..." aria-label="Search student name, email, or course">
       </div>
       <div class="col-12 col-md-6 col-lg-3">
-        <select name="courseId" class="form-select form-control">
+        <select name="courseId" class="form-select form-control" aria-label="Filter by course">
           <option value="all">All Courses</option>
           {{#each courses}}
           <option value="{{this._id}}" {{#ifEquals ../filters.courseId this._id}}selected{{/ifEquals}}>{{this.name}}
@@ -175,7 +175,7 @@
         </select>
       </div>
       <div class="col-6 col-lg-2">
-        <select name="status" class="form-select form-control">
+        <select name="status" class="form-select form-control" aria-label="Filter by fee status">
           <option value="all" {{#ifEquals filters.status 'all' }}selected{{/ifEquals}}>All Fee Status</option>
           <option value="pending_fee" {{#ifEquals filters.status 'pending_fee' }}selected{{/ifEquals}}>Has Pending Fee
           </option>
@@ -189,7 +189,7 @@
         </select>
       </div>
       <div class="col-6 col-lg-2">
-        <select name="access" class="form-select form-control">
+        <select name="access" class="form-select form-control" aria-label="Filter by course access">
           <option value="all" {{#ifEquals filters.access 'all' }}selected{{/ifEquals}}>All Access</option>
           <option value="active" {{#ifEquals filters.access 'active' }}selected{{/ifEquals}}>Active Access</option>
           <option value="denied" {{#ifEquals filters.access 'denied' }}selected{{/ifEquals}}>Access Denied</option>
@@ -254,15 +254,15 @@
             <div class="row g-2">
               <div class="col-4">
                 <small class="text-muted d-block">Billed</small>
-                <strong>{{this.currency}} {{this.totalBilled}}</strong>
+                <strong>{{this.currency}} {{formatMoney this.totalBilled}}</strong>
               </div>
               <div class="col-4">
                 <small class="text-muted d-block">Paid</small>
-                <strong class="zn-fin-text-collected">{{this.totalPaid}}</strong>
+                <strong class="zn-fin-text-collected">{{formatMoney this.totalPaid}}</strong>
               </div>
               <div class="col-4">
                 <small class="text-muted d-block">Pending</small>
-                <strong class="zn-fin-text-pending">{{this.totalPending}}</strong>
+                <strong class="zn-fin-text-pending">{{formatMoney this.totalPending}}</strong>
               </div>
             </div>
             <small class="text-muted d-block mt-2">
@@ -345,13 +345,13 @@
             {{/if}}
           </td>
           <td>
-            <span class="fw-semibold">{{this.currency}} {{this.totalBilled}}</span>
+            <span class="fw-semibold zn-fin-num-nowrap">{{this.currency}} {{formatMoney this.totalBilled}}</span>
             {{#if (gt this.totalDiscount 0)}}
-            <small class="d-block text-muted">Disc: {{this.totalDiscount}}</small>
+            <small class="d-block text-muted zn-fin-num-nowrap">Disc: {{formatMoney this.totalDiscount}}</small>
             {{/if}}
           </td>
-          <td class="zn-fin-text-collected fw-semibold">{{this.currency}} {{this.totalPaid}}</td>
-          <td class="zn-fin-text-pending fw-semibold">{{this.currency}} {{this.totalPending}}</td>
+          <td class="zn-fin-text-collected fw-semibold zn-fin-num-nowrap">{{this.currency}} {{formatMoney this.totalPaid}}</td>
+          <td class="zn-fin-text-pending fw-semibold zn-fin-num-nowrap">{{this.currency}} {{formatMoney this.totalPending}}</td>
           <td>
             {{#ifEquals this.overallStatus 'paid'}}
             <span class="badge zn-fin-badge-paid">Paid</span>
@@ -496,18 +496,18 @@
             <div class="row g-2 mb-2">
               <div class="col-4">
                 <small class="text-muted d-block">Net Fee</small>
-                <strong>{{this.currency}} {{this.netFee}}</strong>
+                <strong>{{this.currency}} {{formatMoney this.netFee}}</strong>
                 {{#if (gt this.discount 0)}}
-                <small class="d-block text-muted">Disc: {{this.discount}}</small>
+                <small class="d-block text-muted">Disc: {{formatMoney this.discount}}</small>
                 {{/if}}
               </div>
               <div class="col-4">
                 <small class="text-muted d-block">Paid</small>
-                <strong class="zn-fin-text-collected">{{this.paidAmount}}</strong>
+                <strong class="zn-fin-text-collected">{{formatMoney this.paidAmount}}</strong>
               </div>
               <div class="col-4">
                 <small class="text-muted d-block">Pending</small>
-                <strong class="zn-fin-text-pending">{{this.pendingAmount}}</strong>
+                <strong class="zn-fin-text-pending">{{formatMoney this.pendingAmount}}</strong>
               </div>
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
@@ -542,12 +542,12 @@
             </button>
             {{#unless this.removedFromCourse}}
             {{#if (or ../canRecordPayments ../isSuperuser)}}
+            {{#if (gt this.pendingAmount 0)}}
             <button type="button" class="btn btn-sm zn-fin-btn-primary btn-record-payment" data-ledger-id="{{this._id}}"
               data-student-name="{{this.studentName}}" data-course-name="{{this.courseName}}"
               data-pending="{{this.pendingAmount}}">
               Record Pay
             </button>
-            {{#if (gt this.pendingAmount 0)}}
             <button type="button" class="btn btn-sm zn-fin-btn-yellow btn-pay-full-ledger" data-ledger-id="{{this._id}}"
               data-student-name="{{this.studentName}}" data-course-name="{{this.courseName}}"
               data-pending="{{this.pendingAmount}}" data-currency="{{this.currency}}">
@@ -701,11 +701,11 @@
               this.enrollmentEndDate}}{{else}}—{{/if}}</small>
             {{/if}}
           </td>
-          <td>{{this.currency}} {{this.courseFee}}</td>
-          <td>{{this.discount}}</td>
-          <td class="fw-semibold">{{this.netFee}}</td>
-          <td class="zn-fin-text-collected fw-semibold">{{this.paidAmount}}</td>
-          <td class="zn-fin-text-pending fw-semibold">{{this.pendingAmount}}</td>
+          <td class="zn-fin-num-nowrap">{{this.currency}} {{formatMoney this.courseFee}}</td>
+          <td class="zn-fin-num-nowrap">{{formatMoney this.discount}}</td>
+          <td class="fw-semibold zn-fin-num-nowrap">{{formatMoney this.netFee}}</td>
+          <td class="zn-fin-text-collected fw-semibold zn-fin-num-nowrap">{{formatMoney this.paidAmount}}</td>
+          <td class="zn-fin-text-pending fw-semibold zn-fin-num-nowrap">{{formatMoney this.pendingAmount}}</td>
           <td>
             {{#if this.removedFromCourse}}
             <span class="badge bg-secondary">Removed</span>
@@ -757,12 +757,12 @@
             <div class="d-flex flex-wrap gap-1 align-items-center">
               {{#unless this.removedFromCourse}}
               {{#if (or ../canRecordPayments ../isSuperuser)}}
+              {{#if (gt this.pendingAmount 0)}}
               <button type="button" class="btn btn-sm zn-fin-btn-primary btn-record-payment"
                 data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
                 data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}">
                 Record Pay
               </button>
-              {{#if (gt this.pendingAmount 0)}}
               <button type="button" class="btn btn-sm zn-fin-btn-yellow btn-pay-full-ledger"
                 data-ledger-id="{{this._id}}" data-student-name="{{this.studentName}}"
                 data-course-name="{{this.courseName}}" data-pending="{{this.pendingAmount}}"
@@ -1707,11 +1707,20 @@
       var payModal = document.getElementById('recordPaymentModal');
       var payForm = document.getElementById('recordPaymentForm');
       var openRecordPaymentModal = function (opts) {
-        var pending = String(opts.pending || '0');
+        var pendingNum = Math.round(Number(opts.pending || 0) * 100) / 100;
+        if (!Number.isFinite(pendingNum) || pendingNum <= 0) {
+          Swal.fire({
+            icon: 'info',
+            title: 'No Pending Balance',
+            text: 'This fee ledger has no pending balance left to collect.'
+          });
+          return;
+        }
+        var pending = String(pendingNum);
         document.getElementById('payLedgerId').value = opts.ledgerId || '';
         document.getElementById('payStudentSummary').textContent =
           (opts.studentName || '') + ' — ' + (opts.courseName || '');
-        document.getElementById('payMaxPending').textContent = pending;
+        document.getElementById('payMaxPending').textContent = pendingNum.toLocaleString('en-IN', { maximumFractionDigits: 2 });
         var amountEl = document.getElementById('payAmountInput');
         amountEl.value = pending;
         amountEl.max = pending;

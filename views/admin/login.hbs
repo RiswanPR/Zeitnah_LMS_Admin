@@ -517,37 +517,42 @@
   }
 </style>
 
-<script>  
-  funct n znTogglePwd() {
-    const input = docu    nt.getElementById('znPassword');
-      const icon = document      ElementById('znEyeIcon');
-    if (input.type    == 'passw      ) {
-      input.type = 't      ;
-      icon.className = 'fa-regular f    ey  e-s  lash';
+<script>
+  function znTogglePwd() {
+    const input = document.getElementById('znPassword');
+    const icon = document.getElementById('znEyeIcon');
+    if (!input || !icon) return;
+    if (input.type === 'password') {
+      input.type = 'text';
+      icon.className = 'fa-regular fa-eye-slash';
     } else {
-      i  nput.type = 'password';
-      icon.className = 'fa-regular f  a-eye';
+      input.type = 'password';
+      icon.className = 'fa-regular fa-eye';
     }
   }
 
-    // Loading state on submit
-  const znLoginForm       cument.ge ementById('znLoginForm');
-  if (znLoginFo      {
+  // Loading state on submit
+  const znLoginForm = document.getElementById('znLoginForm');
+  if (znLoginForm) {
     znLoginForm.addEventListener('submit', () => {
-        const bt = document.getElementById('znLoginBtn');         const la        document.getElementById('znBtnLabe             const icon = document.        mentById('znBtnIcon');
+      const btn = document.getElementById('znLoginBtn');
+      const label = document.getElementById('znBtnLabel');
+      const icon = document.getElementById('znBtnIcon');
       if (btn) {
-               tyle.poin rEvents = 'none';
+        btn.style.pointerEvents = 'none';
         btn.style.opacity = '0.7';
-            if (  lab  el) label.textContent = 'Verifyin  g...';
-        if (icon) icon.className = 'fa-solid fa-cir  cle-notch fa-spin'          }
+        if (label) label.textContent = 'Verifying...';
+        if (icon) icon.className = 'fa-solid fa-circle-notch fa-spin';
+      }
     });
   }
-     // OTP auto-format + auto-submit
-  const znOt      ut = document.getElementById('znOtpInput');
+
+  // OTP auto-format + auto-submit
+  const znOtpInput = document.getElementById('znOtpInput');
   if (znOtpInput) {
-      znOtpInput.focus();
-    znOtpInput.        ntListener('input', (e) => {
-      e.target.value = e.target.value.repl      /\    g, '  ') 6);
+    znOtpInput.focus();
+    znOtpInput.addEventListener('input', (e) => {
+      e.target.value = String(e.target.value || '').replace(/\D/g, '').slice(0, 6);
       if (e.target.value.length === 6) {
         setTimeout(() => document.getElementById('znOtpForm')?.submit(), 200);
       }

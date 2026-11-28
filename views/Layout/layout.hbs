@@ -853,12 +853,26 @@
       accent-color: #12314c;
     }
 
+    body.finance-panel main {
+      overflow-x: hidden;
+    }
+
     body.finance-panel .table-responsive {
       overflow-x: auto;
       overflow-y: visible;
       border-radius: 18px;
       max-width: 100%;
       -webkit-overflow-scrolling: touch;
+    }
+
+    #studentsTableView .premium-table th,
+    #studentsTableView .premium-table td {
+      padding: 10px 9px;
+      font-size: 12.5px;
+    }
+
+    .zn-fin-num-nowrap {
+      white-space: nowrap;
     }
 
     body.finance-panel .zn-fin-card-top>div:first-child {
@@ -1212,6 +1226,27 @@
       background-repeat: no-repeat;
       background-position: right 12px center;
       background-size: 14px 10px;
+    }
+
+    html[data-theme="light"] {
+      color-scheme: light;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+    }
+
+    select option,
+    .form-select option {
+      background-color: #ffffff;
+      color: #12314c;
+    }
+
+    html[data-theme="dark"] select,
+    html[data-theme="dark"] select option,
+    html[data-theme="dark"] .form-select option {
+      background-color: #091a2d;
+      color: #ffffff;
     }
 
     html[data-theme="dark"] select.form-select,

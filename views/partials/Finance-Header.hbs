@@ -115,7 +115,7 @@
                 </div>
                 <span class="finance-online-dot" title="Active Session"></span>
             </div>
-            <div>
+            <div class="profile-box-meta">
                 <strong>{{#if sessionFinance.Name}}{{sessionFinance.Name}}{{else}}Finance{{/if}}</strong>
                 <small>{{#if sessionFinance.Email}}{{sessionFinance.Email}}{{else}}Finance Portal{{/if}}</small>
             </div>
@@ -354,7 +354,7 @@
         top: 0;
         height: 72px;
         padding: 0 28px;
-        z-index: 1000;
+        z-index: 1030;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -418,6 +418,7 @@
         gap: 8px;
         cursor: pointer;
         margin: 0;
+        flex-shrink: 0;
     }
 
     .theme-toggle-wrap input {
@@ -457,6 +458,7 @@
         border-radius: 12px;
         background: var(--surface);
         border: 1px solid var(--border);
+        flex-shrink: 0;
     }
 
     .profile-box strong {
@@ -485,7 +487,8 @@
         position: relative;
         margin-left: var(--sidebar-width);
         padding: 86px 28px 0;
-        z-index: 1000;
+        z-index: 900;
+        pointer-events: none;
     }
 
     .admin-breadcrumb-bar~main,
@@ -506,6 +509,7 @@
         border-radius: 12px;
         box-shadow: 0 2px 8px -2px rgba(18, 49, 76, 0.06);
         font-size: 13px;
+        pointer-events: auto;
     }
 
     html[data-theme="dark"] .admin-breadcrumb-list {
@@ -578,7 +582,7 @@
             padding-right: 16px;
         }
 
-        .profile-box div {
+        .profile-box .profile-box-meta {
             display: none;
         }
     }
@@ -601,10 +605,11 @@
         .topbar-left,
         .topbar-right {
             gap: 8px;
+            min-width: 0;
         }
 
         .profile-box {
-            padding: 4px 8px;
+            padding: 4px 6px;
         }
     }
 </style>

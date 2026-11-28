@@ -116,7 +116,7 @@
             {{/if}}
           </div>
           <div class="zn-fin-card-footer">
-            <a href="/finance/students?courseId={{this._id}}" class="btn btn-sm zn-fin-btn-outline">Ledgers</a>
+            <a href="/finance/courses/{{this._id}}/students" class="btn btn-sm zn-fin-btn-outline">Course Students</a>
             {{#if (or ../canManageCoursePricing ../isSuperuser)}}
             <button type="button" class="btn btn-sm zn-fin-btn-primary btn-edit-course-price"
               data-course-id="{{this._id}}" data-course-name="{{this.name}}" data-course-price="{{this.price}}"
@@ -188,7 +188,7 @@
           <td class="zn-fin-text-pending fw-semibold">{{this.pendingFees}}</td>
           <td>
             <div class="d-flex flex-wrap gap-2">
-              <a href="/finance/students?courseId={{this._id}}" class="btn btn-sm zn-fin-btn-outline">Ledgers</a>
+              <a href="/finance/courses/{{this._id}}/students" class="btn btn-sm zn-fin-btn-outline">Course Students</a>
               {{#if (or ../canManageCoursePricing ../isSuperuser)}}
               <button type="button" class="btn btn-sm zn-fin-btn-primary btn-edit-course-price"
                 data-course-id="{{this._id}}" data-course-name="{{this.name}}" data-course-price="{{this.price}}"

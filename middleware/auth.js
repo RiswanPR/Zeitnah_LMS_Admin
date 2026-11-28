@@ -229,6 +229,7 @@ const verifyFinanceLogin = async (req, res, next) => {
       res.locals.canRecordPayments = permissionsHelper.hasCapability(safeFinance, 'record_payments');
       res.locals.canEnforceFeeAccess = permissionsHelper.hasCapability(safeFinance, 'enforce_fee_access');
       res.locals.canViewFinanceReports = permissionsHelper.hasCapability(safeFinance, 'view_finance_reports');
+      res.locals.canViewAuditLogs = permissionsHelper.hasCapability(safeFinance, 'view_audit_logs');
 
       return next();
     };

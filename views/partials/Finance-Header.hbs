@@ -41,9 +41,15 @@
         {{/if}}
 
         {{#if (or canRecordPayments canManageCoursePricing canEnforceFeeAccess canViewFinanceReports isSuperuser)}}
-        <a href="/finance/students" class="{{#ifEquals currentPage 'students'}}active{{/ifEquals}}">
-            <i class="fa-solid fa-file-invoice-dollar"></i>
-            <span>Student Fees</span>
+        <a href="/finance/students?viewMode=course"
+            class="{{#if (and (eq currentPage 'students') (not isAllView))}}active{{/if}}">
+            <i class="fa-solid fa-book-open"></i>
+            <span>Course Students</span>
+        </a>
+        <a href="/finance/students?viewMode=all"
+            class="{{#if (and (eq currentPage 'students') isAllView)}}active{{/if}}">
+            <i class="fa-solid fa-users"></i>
+            <span>All Students</span>
         </a>
         {{/if}}
 

@@ -118,8 +118,10 @@
   <!-- SweetAlert -->
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
+  {{#unless (or financePanel skipChartJs)}}
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  {{/unless}}
 
   <style>
     :root {
@@ -487,13 +489,77 @@
       align-items: center;
       gap: 14px;
       box-shadow: var(--shadow);
-      transition: transform 0.22s ease, box-shadow 0.22s ease;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
       height: 100%;
+    }
+
+    .zn-fin-stat-card.zn-fin-stat-tiered {
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 20px 22px 18px;
+    }
+
+    .zn-fin-stat-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .zn-fin-stat-body {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .zn-fin-stat-sub {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+      line-height: 1.35;
+    }
+
+    .zn-fin-stat-bar {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .zn-fin-stat-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      width: 100%;
+    }
+
+    .zn-fin-stat-navy .zn-fin-stat-bar-fill {
+      background: linear-gradient(90deg, #12314c, #275b87);
+    }
+
+    html[data-theme="dark"] .zn-fin-stat-navy .zn-fin-stat-bar-fill {
+      background: linear-gradient(90deg, #9fd5b2, #5ca377);
+    }
+
+    .zn-fin-stat-mint .zn-fin-stat-bar-fill {
+      background: linear-gradient(90deg, #9fd5b2, #5dbb82);
+    }
+
+    .zn-fin-stat-yellow .zn-fin-stat-bar-fill {
+      background: linear-gradient(90deg, #f6ed4a, #d9ce26);
+    }
+
+    .zn-fin-stat-danger .zn-fin-stat-bar-fill {
+      background: linear-gradient(90deg, #ef4444, #dc2626);
     }
 
     .zn-fin-stat-card:hover {
       transform: translateY(-3px);
       box-shadow: var(--shadow-md), var(--shadow-glow);
+      border-color: rgba(159, 213, 178, 0.42);
     }
 
     .zn-fin-stat-card small {
@@ -502,26 +568,27 @@
       font-weight: 700;
       color: var(--muted);
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.55px;
     }
 
     .zn-fin-stat-card h3,
     .zn-fin-stat-card strong.zn-fin-stat-val {
       display: block;
-      font-size: 24px;
+      font-size: 27px;
       font-weight: 800;
-      margin: 4px 0 2px;
-      line-height: 1.2;
+      margin: 2px 0 0;
+      line-height: 1.15;
+      letter-spacing: -0.4px;
     }
 
     .zn-fin-stat-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 20px;
+      font-size: 18px;
       flex-shrink: 0;
     }
 
@@ -1709,7 +1776,7 @@
             window.jQuery(this).tab('show');
           });
 
-          window.jQuery(document).on('click', '[data-bs-toggle="dropdown"]', function (e) {
+          window.jQuery(document).on('click', '[data-bs-toggle="dropdown"]:not([data-toggle="dropdown"])', function (e) {
             e.preventDefault();
             var $btn = window.jQuery(this);
             if (!$btn.data('bs.dropdown')) {

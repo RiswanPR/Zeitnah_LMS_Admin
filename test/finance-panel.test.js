@@ -1376,4 +1376,402 @@ describe('Phase 3: Add & Manage Finance Students & Multi-Course Reconciliation',
       await new Promise((resolve) => server.close(resolve));
     }
   });
+
+  test('syncStudentFeeLedgers deduplicates duplicate course entries and verifyFinanceLogin sets canViewAuditLogs for superuser session', async () => {
+    const courseId = new ObjectId();
+    const studentId = new ObjectId();
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseId,
+      name: 'Clinical Data Management',
+      Total_Fees: 1200,
+      price: 1200,
+      currency: 'INR',
+    });
+    await mockDb.collection(collection.STUDENTS_COLLECTION).insertOne({
+      _id: studentId,
+      Name: 'Dup Course Student',
+      email: 'dup@zeitnah.test',
+      Paid_Amount: 300,
+      course: [
+        { courseId: courseId.toString(), courseName: 'Clinical Data Management', courseFee: 1200 },
+        { courseId: courseId.toString(), courseName: 'Clinical Data Management', courseFee: 1200 },
+      ],
+    });
+
+    const ledgerCol = mockDb.collection(collection.STUDENT_FEES_COLLECTION);
+    const seenPairs = new Set();
+    const origBulkWrite = ledgerCol.bulkWrite.bind(ledgerCol);
+    ledgerCol.bulkWrite = async (ops) => {
+      for (const op of ops) {
+        if (op.updateOne?.upsert) {
+          const key = `${String(op.updateOne.filter.studentId)}:${String(op.updateOne.filter.courseId)}`;
+          assert(!seenPairs.has(key), `Duplicate bulkWrite upsert detected for ${key}`);
+          seenPairs.add(key);
+        }
+      }
+      return origBulkWrite(ops);
+    };
+
+    const syncRes = await financeLedgerHelper.syncStudentFeeLedgers({ studentId: studentId.toString() });
+    assert.strictEqual(syncRes.synced, 1);
+
+    const { verifyFinanceLogin } = require('../middleware/auth');
+    const superuserId = new ObjectId();
+    await mockDb.collection(collection.ADMIN_COLLECTION).insertOne({
+      _id: superuserId,
+      Name: 'Super Admin',
+      Email: 'super@zeitnah.test',
+      role: 'superuser',
+      status: 'active',
+    });
+
+    const req = { session: { adminloggedIn: true, admin: { _id: superuserId } }, method: 'GET', headers: {} };
+    const res = { locals: {} };
+    let nextCalled = false;
+    await verifyFinanceLogin(req, res, () => { nextCalled = true; });
+    assert.strictEqual(nextCalled, true);
+    assert.strictEqual(res.locals.canViewAuditLogs, true);
+    assert.strictEqual(res.locals.financePanel, true);
+  });
+
+  test('Phase 2 (Actionable Breakdown): getStudentsFeeSummary enriches courseSummaries and /finance/courses/:courseId/students enforces capabilities and course context', async () => {
+    const courseId = new ObjectId();
+    const studentId = new ObjectId();
+    const ledgerId = new ObjectId();
+    const deadlineDate = new Date(Date.now() + 7 * 86400000);
+
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: courseId,
+      name: 'React Mastery',
+      Total_Fees: 2500,
+      price: 2500,
+      currency: 'INR',
+    });
+
+    await mockDb.collection(collection.STUDENTS_COLLECTION).insertOne({
+      _id: studentId,
+      Name: 'Neha Singh',
+      email: 'neha@zeitnah.test',
+      course: [{ courseId: courseId.toString(), courseName: 'React Mastery', courseFee: 2500 }],
+    });
+
+    await mockDb.collection(collection.STUDENT_FEES_COLLECTION).insertOne({
+      _id: ledgerId,
+      studentId,
+      courseId,
+      studentName: 'Neha Singh',
+      studentEmail: 'neha@zeitnah.test',
+      courseName: 'React Mastery',
+      currency: 'INR',
+      courseFee: 2500,
+      discount: 200,
+      netFee: 2300,
+      paidAmount: 1000,
+      pendingAmount: 1300,
+      status: 'partial',
+      feeAccessDenied: false,
+      accessStatus: 'active',
+      removedFromCourse: false,
+      feeDeadline: deadlineDate,
+      autoDenyOnDeadline: true,
+      payments: [{ _id: new ObjectId(), amount: 1000, method: 'upi', reference: 'UPI-555' }],
+    });
+
+    const summary = await financeLedgerHelper.getStudentsFeeSummary({ includeRemoved: true });
+    assert.strictEqual(summary.students.length, 1);
+    assert.strictEqual(summary.students[0].courseSummaries.length, 1);
+    const cs = summary.students[0].courseSummaries[0];
+    assert.strictEqual(cs.courseName, 'React Mastery');
+    assert.strictEqual(cs.autoDenyOnDeadline, true);
+    assert.strictEqual(cs.removedFromCourse, false);
+    assert.strictEqual(Array.isArray(cs.payments), true);
+    assert.strictEqual(cs.payments.length, 1);
+    assert(cs.feeDeadline instanceof Date);
+
+    const limitedMemberId = new ObjectId();
+    const fullMemberId = new ObjectId();
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: limitedMemberId,
+      name: 'Team Manager Only',
+      Name: 'Team Manager Only',
+      email: 'teamonly@zeitnah.test',
+      Email: 'teamonly@zeitnah.test',
+      role: 'finance_viewer',
+      status: 'active',
+      capabilities: ['manage_finance_team'],
+    });
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: fullMemberId,
+      name: 'Fee Operator',
+      Name: 'Fee Operator',
+      email: 'operator@zeitnah.test',
+      Email: 'operator@zeitnah.test',
+      role: 'finance_admin',
+      status: 'active',
+      capabilities: ['record_payments', 'manage_course_pricing', 'enforce_fee_access'],
+    });
+
+    let activeSessionMember = {
+      _id: limitedMemberId,
+      Name: 'Team Manager Only',
+      Email: 'teamonly@zeitnah.test',
+      role: 'finance_viewer',
+      capabilities: ['manage_finance_team'],
+      status: 'active',
+    };
+
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.session = {
+        csrfToken: 'valid-csrf-token',
+        financeloggedIn: true,
+        finance: activeSessionMember,
+      };
+      next();
+    });
+    app.use((req, res, next) => {
+      res.render = (view, locals) => res.json({ view, locals });
+      next();
+    });
+    app.use('/finance', financeRouter);
+
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const forbiddenRes = await requestJson(server, 'GET', `/finance/courses/${courseId}/students`, {
+        headers: { Accept: 'application/json' },
+      });
+      assert.strictEqual(forbiddenRes.status, 403);
+
+      activeSessionMember = {
+        _id: fullMemberId,
+        Name: 'Fee Operator',
+        Email: 'operator@zeitnah.test',
+        role: 'finance_admin',
+        capabilities: ['record_payments', 'manage_course_pricing', 'enforce_fee_access'],
+        status: 'active',
+      };
+
+      const invalidIdRes = await requestJson(server, 'GET', '/finance/courses/not-a-valid-id/students', {
+        headers: { Accept: 'application/json' },
+      });
+      assert.strictEqual(invalidIdRes.status, 400);
+
+      const courseRes = await requestJson(server, 'GET', `/finance/courses/${courseId}/students`, {
+        headers: { Accept: 'application/json' },
+      });
+      assert.strictEqual(courseRes.status, 200);
+      assert.strictEqual(courseRes.body.view, 'finance/students');
+      assert.strictEqual(courseRes.body.locals.isAllView, false);
+      assert.strictEqual(courseRes.body.locals.filters.courseId, courseId.toString());
+      assert.strictEqual(courseRes.body.locals.selectedCourse.name, 'React Mastery');
+      assert.strictEqual(courseRes.body.locals.uiCapabilities.canRecordPayments, true);
+      assert.strictEqual(courseRes.body.locals.uiCapabilities.canManageCoursePricing, true);
+      assert.strictEqual(courseRes.body.locals.uiCapabilities.canEnforceFeeAccess, true);
+
+      const allRes = await requestJson(server, 'GET', '/finance/students?viewMode=all', {
+        headers: { Accept: 'application/json' },
+      });
+      assert.strictEqual(allRes.status, 200);
+      assert.strictEqual(allRes.body.view, 'finance/students');
+      assert.strictEqual(allRes.body.locals.isAllView, true);
+      assert.strictEqual(allRes.body.locals.selectedCourse, null);
+      assert.strictEqual(allRes.body.locals.uiCapabilities.canRecordPayments, true);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test('Phase 3 (Multi-Course Add & Manage): createOrEnrollFinanceStudent and POST /finance/students/add reconcile multi-course fees', async () => {
+    const c1 = new ObjectId();
+    const c2 = new ObjectId();
+    const c3 = new ObjectId();
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: c1,
+      name: 'Nodejs Backend',
+      Total_Fees: 2000,
+      price: 2000,
+      currency: 'INR',
+      duration: '4 Months',
+    });
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: c2,
+      name: 'Docker & Kubernetes',
+      Total_Fees: 3000,
+      price: 3000,
+      currency: 'INR',
+      duration: '6 Months',
+    });
+    await mockDb.collection(collection.COURSE_COLLECTION).insertOne({
+      _id: c3,
+      name: 'System Design',
+      Total_Fees: 1500,
+      price: 1500,
+      currency: 'INR',
+    });
+
+    const actor = { _id: new ObjectId(), Name: 'Billing Officer', Email: 'billing@zeitnah.test' };
+
+    // Reject duplicate course selection in same multi-course payload
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.createOrEnrollFinanceStudent(
+          {
+            Name: 'Dup Course Check',
+            email: 'dupcheck@zeitnah.test',
+            courses: [
+              { courseId: c1.toString(), discount: 0, paidAmount: 500 },
+              { courseId: c1.toString(), discount: 0, paidAmount: 500 },
+            ],
+          },
+          actor
+        ),
+      /duplicate course selection/i
+    );
+
+    // Reject per-course discount exceeding courseFee or paid exceeding netFee
+    await assert.rejects(
+      () =>
+        financeLedgerHelper.createOrEnrollFinanceStudent(
+          {
+            Name: 'Invalid Per Course',
+            email: 'invalidmulti@zeitnah.test',
+            courses: [
+              { courseId: c1.toString(), discount: 2500, paidAmount: 0 },
+              { courseId: c2.toString(), discount: 0, paidAmount: 500 },
+            ],
+          },
+          actor
+        ),
+      /cannot exceed the course fee/i
+    );
+
+    // Enroll student into 2 courses simultaneously with per-course breakdown
+    const multiRes = await financeLedgerHelper.createOrEnrollFinanceStudent(
+      {
+        Name: 'Aarav Mehta',
+        email: 'aarav.multi@zeitnah.test',
+        Phone_Number: '+91-9888877777',
+        courses: [
+          { courseId: c1.toString(), discount: 200, paidAmount: 1800, method: 'upi', reference: 'UPI-M1', note: 'Paid Node' },
+          { courseId: c2.toString(), discount: 500, paidAmount: 1000, method: 'card', reference: 'CRD-M2', note: 'Advance DevOps' },
+        ],
+      },
+      actor
+    );
+
+    assert.strictEqual(multiRes.isNewStudent, true);
+    assert.strictEqual(multiRes.enrolledCount, 2);
+    assert.strictEqual(multiRes.totalCourseFee, 5000);
+    assert.strictEqual(multiRes.totalDiscount, 700);
+    assert.strictEqual(multiRes.totalNetFee, 4300);
+    assert.strictEqual(multiRes.totalPaidInput, 2800);
+    assert.strictEqual(multiRes.totalPendingAmount, 1500);
+    assert.strictEqual(multiRes.totalPaidAcrossCourses, 2800);
+    assert.strictEqual(multiRes.enrollments[0].status, 'paid');
+    assert.strictEqual(multiRes.enrollments[0].pendingAmount, 0);
+    assert.strictEqual(multiRes.enrollments[1].status, 'partial');
+    assert.strictEqual(multiRes.enrollments[1].pendingAmount, 1500);
+
+    const savedStudent = await mockDb.collection(collection.STUDENTS_COLLECTION).findOne({
+      _id: new ObjectId(multiRes.studentId),
+    });
+    assert.strictEqual(savedStudent.Paid_Amount, 2800);
+    assert.strictEqual(savedStudent.course.length, 2);
+    assert.strictEqual(savedStudent.package.length, 2);
+
+    // courseIds aggregate allocation across multiple courses
+    const allocRes = await financeLedgerHelper.createOrEnrollFinanceStudent(
+      {
+        Name: 'Sanya Verma',
+        email: 'sanya.alloc@zeitnah.test',
+        courseIds: [c1.toString(), c3.toString()],
+        discount: 500,
+        paidAmount: 2000,
+        method: 'bank_transfer',
+        reference: 'NEFT-900',
+      },
+      actor
+    );
+    assert.strictEqual(allocRes.enrolledCount, 2);
+    assert.strictEqual(allocRes.totalCourseFee, 3500);
+    assert.strictEqual(allocRes.totalDiscount, 500);
+    assert.strictEqual(allocRes.totalNetFee, 3000);
+    assert.strictEqual(allocRes.totalPaidAcrossCourses, 2000);
+    assert.strictEqual(allocRes.totalPendingAmount, 1000);
+
+    // POST /finance/students/add HTTP check for multi-course enrollment + audit metadata
+    const finId = new ObjectId();
+    await mockDb.collection(collection.FINANCE_TEAM_COLLECTION).insertOne({
+      _id: finId,
+      Name: 'Billing Officer',
+      Email: 'billing@zeitnah.test',
+      role: 'finance_admin',
+      status: 'active',
+      capabilities: ['record_payments', 'manage_course_pricing'],
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use((req, res, next) => {
+      req.session = {
+        csrfToken: 'valid-csrf-token',
+        financeloggedIn: true,
+        finance: {
+          _id: finId,
+          Name: 'Billing Officer',
+          Email: 'billing@zeitnah.test',
+          role: 'finance_admin',
+          capabilities: ['record_payments', 'manage_course_pricing'],
+          status: 'active',
+        },
+      };
+      next();
+    });
+    app.use('/finance', financeRouter);
+
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const httpRes = await requestJson(server, 'POST', '/finance/students/add', {
+        headers: {
+          Accept: 'application/json',
+          'X-CSRF-Token': 'valid-csrf-token',
+        },
+        body: {
+          Name: 'Vikram Joshi',
+          email: 'vikram.route@zeitnah.test',
+          Phone_Number: '9876543210',
+          courses: [
+            { courseId: c1.toString(), discount: 100, paidAmount: 900, method: 'upi' },
+            { courseId: c3.toString(), discount: 0, paidAmount: 1500, method: 'upi' },
+          ],
+          method: 'upi',
+          reference: 'TXN-MULTI-2',
+          note: 'Bundle enrollment',
+        },
+      });
+      assert.strictEqual(httpRes.status, 200);
+      assert.strictEqual(httpRes.body.success, true);
+      assert.strictEqual(httpRes.body.data.enrolledCount, 2);
+      assert.strictEqual(httpRes.body.data.totalNetFee, 3400);
+      assert.strictEqual(httpRes.body.data.totalPaidAcrossCourses, 2400);
+      assert.strictEqual(httpRes.body.data.totalPendingAmount, 1000);
+
+      const auditEntry = await mockDb.collection(collection.AUDIT_LOG_COLLECTION).findOne({
+        action: 'finance.student.add',
+        entityName: 'vikram.route@zeitnah.test',
+      });
+      assert(auditEntry);
+      assert.strictEqual(auditEntry.metadata.enrolledCount, 2);
+      assert.strictEqual(auditEntry.metadata.totalPaidAcrossCourses, 2400);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
 });

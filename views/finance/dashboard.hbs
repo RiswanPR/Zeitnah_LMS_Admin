@@ -33,85 +33,112 @@
 
   <!-- LIVE SUMMARY KPIS -->
   <div class="row g-3 mb-4">
-    <div class="col-md-3 col-sm-6">
-      <div class="zn-fin-stat-card zn-fin-stat-navy">
-        <div>
+    <div class="col-xl-3 col-md-6">
+      <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-navy">
+        <div class="zn-fin-stat-header">
           <small>Total Net Billed</small>
+          <div class="zn-fin-stat-icon"><i class="fa-solid fa-file-invoice"></i></div>
+        </div>
+        <div class="zn-fin-stat-body">
           <strong class="zn-fin-stat-val">{{summary.totalBilled}}</strong>
-          <span class="text-muted small">{{summary.totalLedgers}} ledgers · {{courseSummary.totalCourses}}
-            courses</span>
+          <span class="zn-fin-stat-sub">{{summary.totalLedgers}} ledgers &middot; {{courseSummary.totalCourses}} courses</span>
         </div>
-        <div class="zn-fin-stat-icon"><i class="fa-solid fa-file-invoice"></i></div>
+        <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
       </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-      <div class="zn-fin-stat-card zn-fin-stat-mint">
-        <div>
+    <div class="col-xl-3 col-md-6">
+      <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-mint">
+        <div class="zn-fin-stat-header">
           <small>Collected Revenue</small>
+          <div class="zn-fin-stat-icon"><i class="fa-solid fa-indian-rupee-sign"></i></div>
+        </div>
+        <div class="zn-fin-stat-body">
           <strong class="zn-fin-stat-val zn-fin-text-collected">{{summary.totalCollected}}</strong>
-          <span class="text-muted small">Collection Rate: {{summary.collectionRate}}%</span>
+          <span class="zn-fin-stat-sub">Collection Rate: {{summary.collectionRate}}%</span>
         </div>
-        <div class="zn-fin-stat-icon"><i class="fa-solid fa-indian-rupee-sign"></i></div>
+        <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
       </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-      <div class="zn-fin-stat-card zn-fin-stat-yellow">
-        <div>
+    <div class="col-xl-3 col-md-6">
+      <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-yellow">
+        <div class="zn-fin-stat-header">
           <small>Pending Dues</small>
-          <strong class="zn-fin-stat-val zn-fin-text-pending">{{summary.totalPending}}</strong>
-          <span class="text-muted small">{{summary.partialCount}} partial · {{summary.pendingCount}} unpaid</span>
+          <div class="zn-fin-stat-icon"><i class="fa-solid fa-hourglass-half"></i></div>
         </div>
-        <div class="zn-fin-stat-icon"><i class="fa-solid fa-hourglass-half"></i></div>
+        <div class="zn-fin-stat-body">
+          <strong class="zn-fin-stat-val zn-fin-text-pending">{{summary.totalPending}}</strong>
+          <span class="zn-fin-stat-sub">{{summary.partialCount}} partial &middot; {{summary.pendingCount}} unpaid</span>
+        </div>
+        <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
       </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-      <div class="zn-fin-stat-card zn-fin-stat-danger">
-        <div>
+    <div class="col-xl-3 col-md-6">
+      <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-danger">
+        <div class="zn-fin-stat-header">
           <small>Fee Access Holds</small>
-          <strong class="zn-fin-stat-val text-danger">{{summary.deniedCount}}</strong>
-          <span class="text-muted small">{{summary.paidCount}} fully paid ledgers</span>
+          <div class="zn-fin-stat-icon"><i class="fa-solid fa-lock"></i></div>
         </div>
-        <div class="zn-fin-stat-icon"><i class="fa-solid fa-lock"></i></div>
+        <div class="zn-fin-stat-body">
+          <strong class="zn-fin-stat-val text-danger">{{summary.deniedCount}}</strong>
+          <span class="zn-fin-stat-sub">{{summary.paidCount}} fully paid ledgers</span>
+        </div>
+        <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
       </div>
     </div>
   </div>
 
   <!-- DEADLINE & REMOVAL SNAPSHOT -->
   <div class="row g-3 mb-4">
-    <div class="col-md-3 col-sm-6">
-      <div class="zn-fin-stat-card zn-fin-stat-mint">
-        <div>
+    <div class="col-xl-3 col-md-6">
+      <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-mint">
+        <div class="zn-fin-stat-header">
           <small>Upcoming Deadlines</small>
+          <div class="zn-fin-stat-icon"><i class="fa-solid fa-calendar-check"></i></div>
+        </div>
+        <div class="zn-fin-stat-body">
           <strong class="zn-fin-stat-val zn-fin-text-collected">{{summary.upcomingDeadlineCount}}</strong>
+          <span class="zn-fin-stat-sub">Active unpaid fee schedules</span>
         </div>
-        <div class="zn-fin-stat-icon"><i class="fa-solid fa-calendar-check"></i></div>
+        <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
       </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-      <div class="zn-fin-stat-card zn-fin-stat-yellow">
-        <div>
+    <div class="col-xl-3 col-md-6">
+      <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-yellow">
+        <div class="zn-fin-stat-header">
           <small>Overdue Deadlines</small>
+          <div class="zn-fin-stat-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        </div>
+        <div class="zn-fin-stat-body">
           <strong class="zn-fin-stat-val zn-fin-text-pending">{{summary.overdueDeadlineCount}}</strong>
+          <span class="zn-fin-stat-sub">Past due date pending balance</span>
         </div>
-        <div class="zn-fin-stat-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
       </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-      <div class="zn-fin-stat-card zn-fin-stat-navy">
-        <div>
+    <div class="col-xl-3 col-md-6">
+      <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-navy">
+        <div class="zn-fin-stat-header">
           <small>Reminders Dispatched</small>
-          <strong class="zn-fin-stat-val">{{summary.totalRemindersSent}}</strong>
+          <div class="zn-fin-stat-icon"><i class="fa-solid fa-paper-plane"></i></div>
         </div>
-        <div class="zn-fin-stat-icon"><i class="fa-solid fa-paper-plane"></i></div>
+        <div class="zn-fin-stat-body">
+          <strong class="zn-fin-stat-val">{{summary.totalRemindersSent}}</strong>
+          <span class="zn-fin-stat-sub">Automated &amp; manual fee notices</span>
+        </div>
+        <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
       </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-      <div class="zn-fin-stat-card zn-fin-stat-navy">
-        <div>
+    <div class="col-xl-3 col-md-6">
+      <div class="zn-fin-stat-card zn-fin-stat-tiered zn-fin-stat-navy">
+        <div class="zn-fin-stat-header">
           <small>Course Removals</small>
-          <strong class="zn-fin-stat-val">{{summary.removedCount}}</strong>
+          <div class="zn-fin-stat-icon"><i class="fa-solid fa-user-minus"></i></div>
         </div>
-        <div class="zn-fin-stat-icon"><i class="fa-solid fa-user-minus"></i></div>
+        <div class="zn-fin-stat-body">
+          <strong class="zn-fin-stat-val">{{summary.removedCount}}</strong>
+          <span class="zn-fin-stat-sub">Archived ledgers with audit reason</span>
+        </div>
+        <div class="zn-fin-stat-bar"><div class="zn-fin-stat-bar-fill"></div></div>
       </div>
     </div>
   </div>
@@ -119,42 +146,66 @@
   <!-- QUICK WORKFLOW CARDS -->
   <div class="row g-3 mb-4">
     <div class="col-md-4">
-      <div class="zn-fin-item-card p-3" style="border-top:3px solid #12314c;">
-        <div class="text-muted small mb-1 fw-semibold text-uppercase">Course Pricing</div>
-        <h5 class="mb-1 fw-bold">Plans &amp; Fee Schedules</h5>
-        <p class="text-muted small mb-3">
-          Update course fees, currency, bulk deadlines, and view totals across {{courseSummary.totalCourses}} courses.
-        </p>
-        {{#if (or canManageCoursePricing canViewFinanceReports isSuperuser)}}
-        <a href="/finance/courses" class="btn btn-sm zn-fin-btn-outline mt-auto align-self-start">Manage Course
-          Pricing</a>
-        {{/if}}
+      <div class="zn-fin-item-card" style="border-top:3px solid #12314c;">
+        <div class="zn-fin-card-top">
+          <div>
+            <small class="text-muted fw-semibold text-uppercase d-block">Course Pricing</small>
+            <strong class="fs-6">Plans &amp; Fee Schedules</strong>
+          </div>
+          <span class="badge zn-fin-badge-partial">{{courseSummary.totalCourses}} courses</span>
+        </div>
+        <div class="zn-fin-card-body">
+          <p class="text-muted small mb-0">
+            Update course fees, currency, bulk deadlines, and view collected vs. pending totals across courses.
+          </p>
+        </div>
+        <div class="zn-fin-card-footer">
+          {{#if (or canManageCoursePricing canViewFinanceReports isSuperuser)}}
+          <a href="/finance/courses" class="btn btn-sm zn-fin-btn-outline">Manage Course Pricing</a>
+          {{/if}}
+        </div>
       </div>
     </div>
     <div class="col-md-4">
-      <div class="zn-fin-item-card p-3" style="border-top:3px solid #9fd5b2;">
-        <div class="text-muted small mb-1 fw-semibold text-uppercase">Student Billing &amp; Holds</div>
-        <h5 class="mb-1 fw-bold">Payment Ledger &amp; Fee Access</h5>
-        <p class="text-muted small mb-3">
-          Record payments atomically, adjust discounts, and manage pending-fee course access holds.
-        </p>
-        {{#if (or canRecordPayments canManageCoursePricing canEnforceFeeAccess canViewFinanceReports isSuperuser)}}
-        <a href="/finance/students" class="btn btn-sm zn-fin-btn-primary mt-auto align-self-start">Open Student
-          Ledgers</a>
-        {{/if}}
+      <div class="zn-fin-item-card" style="border-top:3px solid #9fd5b2;">
+        <div class="zn-fin-card-top">
+          <div>
+            <small class="text-muted fw-semibold text-uppercase d-block">Student Billing &amp; Holds</small>
+            <strong class="fs-6">Payment Ledger &amp; Access</strong>
+          </div>
+          <span class="badge zn-fin-badge-paid">{{summary.totalLedgers}} ledgers</span>
+        </div>
+        <div class="zn-fin-card-body">
+          <p class="text-muted small mb-0">
+            Record payments atomically, adjust discounts, enroll students with fee plans, and manage access holds.
+          </p>
+        </div>
+        <div class="zn-fin-card-footer">
+          {{#if (or canRecordPayments canManageCoursePricing canEnforceFeeAccess canViewFinanceReports isSuperuser)}}
+          <a href="/finance/students" class="btn btn-sm zn-fin-btn-primary">Open Student Ledgers</a>
+          {{/if}}
+        </div>
       </div>
     </div>
     <div class="col-md-4">
-      <div class="zn-fin-item-card p-3" style="border-top:3px solid #f6ed4a;">
-        <div class="text-muted small mb-1 fw-semibold text-uppercase">Analytics &amp; Exports</div>
-        <h5 class="mb-1 fw-bold">Collections &amp; CSV Reports</h5>
-        <p class="text-muted small mb-3">
-          Filter revenue trends by date range, course, and status, and download sanitized CSV reports.
-        </p>
-        {{#if (or canViewFinanceReports isSuperuser)}}
-        <a href="/finance/reports" class="btn btn-sm zn-fin-btn-yellow mt-auto align-self-start">View Finance
-          Reports</a>
-        {{/if}}
+      <div class="zn-fin-item-card" style="border-top:3px solid #f6ed4a;">
+        <div class="zn-fin-card-top">
+          <div>
+            <small class="text-muted fw-semibold text-uppercase d-block">Analytics &amp; Exports</small>
+            <strong class="fs-6">Collections &amp; CSV Reports</strong>
+          </div>
+          <span class="badge zn-fin-badge-pending">{{summary.collectionRate}}% rate</span>
+        </div>
+        <div class="zn-fin-card-body">
+          <p class="text-muted small mb-0">
+            Filter revenue trends by date range, course, and status, and download sanitized CSV audit exports.
+          </p>
+        </div>
+        <div class="zn-fin-card-footer">
+          {{#if (or canViewFinanceReports isSuperuser)}}
+          <a href="/finance/reports" class="btn btn-sm zn-fin-btn-yellow">View Finance Reports</a>
+          {{/if}}
+        </div>
       </div>
     </div>
   </div>

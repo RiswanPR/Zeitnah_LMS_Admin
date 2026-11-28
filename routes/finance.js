@@ -25,12 +25,17 @@ const financeLoginLimiter = rateLimit({
 
 // Keep header/panel locals strictly scoped to Finance Portal on all /finance/* routes
 router.use((req, res, next) => {
-  const sessionFinance = req.session?.finance
-    ? financeHelper.sanitizeFinanceMember(req.session.finance)
+  const rawActor = req.session?.finance
+    || (req.session?.adminloggedIn && req.session?.admin && permissionsHelper.hasFinanceAccess(req.session.admin)
+      ? req.session.admin
+      : null);
+  const sessionFinance = rawActor
+    ? financeHelper.sanitizeFinanceMember(rawActor)
     : null;
   res.locals.admins = false;
   res.locals.teacherPanel = false;
   res.locals.financePanel = true;
+  res.locals.skipChartJs = true;
   res.locals.sessionFinance = sessionFinance;
   res.locals.isSuperuser = Boolean(sessionFinance && sessionFinance.role === 'superuser');
   res.locals.canManageFinanceTeam = permissionsHelper.hasCapability(sessionFinance, 'manage_finance_team');
@@ -402,65 +407,101 @@ router.post(
   }
 );
 
-// GET /finance/students — Student Course Fee Ledgers (course-wise or all-students aggregated view)
+// Shared renderer for /finance/students and /finance/courses/:courseId/students
+const renderFinanceStudentsView = async (req, res, { forcedCourseId = null, forcedViewMode = null } = {}) => {
+  try {
+    const search = String(req.query.search || '').trim();
+    const courseId = String(forcedCourseId || req.query.courseId || 'all').trim();
+    const status = String(req.query.status || 'all').trim();
+    const access = String(req.query.access || 'all').trim();
+    const rawViewMode = forcedViewMode || req.query.viewMode || 'course';
+    const viewMode = String(rawViewMode).trim().toLowerCase() === 'all' ? 'all' : 'course';
+    const page = req.query.page || 1;
+    const limit = req.query.limit || 25;
+
+    const [studentViewData, coursesData] = await Promise.all([
+      viewMode === 'all'
+        ? financeLedgerHelper.getStudentsFeeSummary({ search, courseId, status, access, page, limit })
+        : financeLedgerHelper.getStudentLedgers({ search, courseId, status, access, page, limit }),
+      financeLedgerHelper.getCoursesWithPricing(),
+    ]);
+
+    const selectedCourse = courseId && courseId !== 'all'
+      ? (coursesData.courses || []).find((c) => String(c._id) === String(courseId)) || null
+      : null;
+
+    const flashErr = req.session?.financeStudentsErr || null;
+    const flashSuccess = req.session?.financeStudentsSuccess || null;
+    if (req.session) {
+      req.session.financeStudentsErr = null;
+      req.session.financeStudentsSuccess = null;
+    }
+
+    const uiCapabilities = {
+      canRecordPayments: Boolean(res.locals.canRecordPayments || res.locals.isSuperuser),
+      canManageCoursePricing: Boolean(res.locals.canManageCoursePricing || res.locals.isSuperuser),
+      canEnforceFeeAccess: Boolean(res.locals.canEnforceFeeAccess || res.locals.isSuperuser),
+    };
+
+    const breadcrumb = selectedCourse
+      ? [
+        { label: 'Finance Portal', url: '/finance' },
+        { label: 'Course Pricing', url: '/finance/courses' },
+        { label: `${selectedCourse.name} — Students` },
+      ]
+      : [
+        { label: 'Finance Portal', url: '/finance' },
+        { label: viewMode === 'all' ? 'All Students' : 'Course Students' },
+      ];
+
+    return res.render('finance/students', {
+      financePanel: true,
+      admins: false,
+      teacherPanel: false,
+      currentPage: 'students',
+      breadcrumb,
+      viewMode,
+      isAllView: viewMode === 'all',
+      isCourseView: viewMode !== 'all',
+      selectedCourse,
+      ledgers: viewMode === 'course' ? (studentViewData.ledgers || []) : [],
+      students: viewMode === 'all' ? (studentViewData.students || []) : [],
+      stats: studentViewData.stats,
+      pagination: studentViewData.pagination,
+      courses: coursesData.courses,
+      filters: { search, courseId, status, access, viewMode },
+      uiCapabilities,
+      paymentMethods: financeLedgerHelper.ALLOWED_PAYMENT_METHODS,
+      flashErr,
+      flashSuccess,
+    });
+  } catch (err) {
+    logger.error('Finance Student Ledgers Error:', err.message);
+    return res.status(500).render('error', { message: 'Unable to load student fee ledgers.' });
+  }
+};
+
+// GET /finance/students — Student Course Fee Ledgers (course-wise or all-students directory view)
 router.get(
   '/students',
   verifyFinanceLogin,
   requireCapability(['record_payments', 'manage_course_pricing', 'enforce_fee_access', 'view_finance_reports']),
-  async (req, res) => {
-    try {
-      const search = String(req.query.search || '').trim();
-      const courseId = String(req.query.courseId || 'all').trim();
-      const status = String(req.query.status || 'all').trim();
-      const access = String(req.query.access || 'all').trim();
-      const viewMode = String(req.query.viewMode || 'course').trim().toLowerCase() === 'all' ? 'all' : 'course';
-      const page = req.query.page || 1;
-      const limit = req.query.limit || 25;
-
-      const [studentViewData, coursesData] = await Promise.all([
-          viewMode === 'all'
-            ? financeLedgerHelper.getStudentsFeeSummary({ search, courseId, status, access, page, limit })
-            : financeLedgerHelper.getStudentLedgers({ search, courseId, status, access, page, limit }),
-          financeLedgerHelper.getCoursesWithPricing(),
-        ]);
-
-      const flashErr = req.session?.financeStudentsErr || null;
-      const flashSuccess = req.session?.financeStudentsSuccess || null;
-      if (req.session) {
-        req.session.financeStudentsErr = null;
-        req.session.financeStudentsSuccess = null;
-      }
-
-      return res.render('finance/students', {
-        financePanel: true,
-        admins: false,
-        teacherPanel: false,
-        currentPage: 'students',
-        breadcrumb: [
-          { label: 'Finance Portal', url: '/finance' },
-          { label: viewMode === 'all' ? 'Student Fees (All Students)' : 'Student Fees (Course-Wise)' },
-        ],
-        viewMode,
-        isAllView: viewMode === 'all',
-        isCourseView: viewMode !== 'all',
-        ledgers: viewMode === 'course' ? (studentViewData.ledgers || []) : [],
-        students: viewMode === 'all' ? (studentViewData.students || []) : [],
-        stats: studentViewData.stats,
-        pagination: studentViewData.pagination,
-        courses: coursesData.courses,
-        filters: { search, courseId, status, access, viewMode },
-        paymentMethods: financeLedgerHelper.ALLOWED_PAYMENT_METHODS,
-        flashErr,
-        flashSuccess,
-      });
-    } catch (err) {
-      logger.error('Finance Student Ledgers Error:', err.message);
-      return res.status(500).render('error', { message: 'Unable to load student fee ledgers.' });
-    }
-  }
+  (req, res) => renderFinanceStudentsView(req, res)
 );
 
-// POST /finance/students/add — Add a new student or enroll existing student in course
+// GET /finance/courses/:courseId/students — Course-scoped Student Ledgers view
+router.get(
+  '/courses/:courseId/students',
+  verifyFinanceLogin,
+  requireCapability(['record_payments', 'manage_course_pricing', 'enforce_fee_access', 'view_finance_reports']),
+  validateObjectIds(['courseId']),
+  (req, res) => renderFinanceStudentsView(req, res, {
+    forcedCourseId: req.params.courseId,
+    forcedViewMode: req.query.viewMode === 'all' ? 'all' : 'course',
+  })
+);
+
+// POST /finance/students/add — Add a new student or enroll existing student in one or multiple courses
 router.post(
   '/students/add',
   verifyFinanceLogin,
@@ -472,52 +513,58 @@ router.post(
       const actor = res.locals.sessionFinance;
       const result = await financeLedgerHelper.createOrEnrollFinanceStudent(req.body, actor);
 
+      const courseSummaryLabel = result.enrolledCount > 1
+        ? `${result.enrolledCount} courses (${result.courseName})`
+        : result.courseName;
       const msg = result.isNewStudent
-        ? `Added ${result.studentName} and enrolled in ${result.courseName}.`
-        : (result.reactivated
-          ? `Re-enrolled ${result.studentName} in ${result.courseName}.`
-          : `Enrolled ${result.studentName} in ${result.courseName}.`);
+          ? `Added ${result.studentName} and enrolled in ${courseSummaryLabel}.`
+          : (result.reactivated
+          ?`Re-enrolled ${result.studentName} in ${courseSummaryLabel}.`
+          : `Enrolled ${result.studentName} in ${courseSummaryLabel}.`);
 
-      await logAudit(req, {
-        actor,
-        action: 'finance.student.add',
-        entityType: 'student_fee_ledger',
-        entityId: result.ledgerId,
-        entityName: result.studentEmail || result.studentName,
-        message: msg,
-        metadata: {
-          studentId: result.studentId,
-          studentName: result.studentName,
-          studentEmail: result.studentEmail,
-          courseId: result.courseId,
-          courseName: result.courseName,
-          isNewStudent: result.isNewStudent,
-          reactivated: result.reactivated,
-          courseFee: result.courseFee,
-          discount: result.discount,
-          netFee: result.netFee,
-          paidAmount: result.paidAmount,
-          pendingAmount: result.pendingAmount,
-        },
-      });
+await logAudit(req, {
+  actor,
+  action: 'finance.student.add',
+  entityType: 'student_fee_ledger',
+  entityId: result.ledgerId,
+  entityName: result.studentEmail || result.studentName,
+  message: msg,
+  metadata: {
+    studentId: result.studentId,
+    studentName: result.studentName,
+    studentEmail: result.studentEmail,
+    courseId: result.courseId,
+    courseName: result.courseName,
+    enrolledCount: result.enrolledCount || 1,
+    enrollments: result.enrollments || [],
+    isNewStudent: result.isNewStudent,
+    reactivated: result.reactivated,
+    courseFee: result.courseFee,
+    discount: result.discount,
+    netFee: result.netFee,
+    paidAmount: result.paidAmount,
+    pendingAmount: result.pendingAmount,
+    totalPaidAcrossCourses: result.totalPaidAcrossCourses,
+  },
+});
 
-      if (isJson) {
-        return res.json({ success: true, message: msg, data: result });
-      }
-      if (req.session) {
-        req.session.financeStudentsSuccess = msg;
-      }
-      return res.redirect(buildStudentsRedirectUrl(req));
+if (isJson) {
+  return res.json({ success: true, message: msg, data: result });
+}
+if (req.session) {
+  req.session.financeStudentsSuccess = msg;
+}
+return res.redirect(buildStudentsRedirectUrl(req));
     } catch (err) {
-      logger.error('Finance Add/Enroll Student Error:', err.message);
-      if (isJson) {
-        return res.status(400).json({ success: false, message: err.message });
-      }
-      if (req.session) {
-        req.session.financeStudentsErr = err.message || 'Unable to add or enroll student.';
-      }
-      return res.redirect(buildStudentsRedirectUrl(req));
-    }
+  logger.error('Finance Add/Enroll Student Error:', err.message);
+  if (isJson) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+  if (req.session) {
+    req.session.financeStudentsErr = err.message || 'Unable to add or enroll student.';
+  }
+  return res.redirect(buildStudentsRedirectUrl(req));
+}
   }
 );
 
